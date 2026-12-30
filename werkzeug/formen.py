@@ -154,7 +154,7 @@ def hand():
         return np.maximum(np.maximum(np.abs(rr - r) - .0024, y + .050), -.50 - y)
     v, f = flaeche(aermel, (-.065, -.51, -.06), (.065, -.045, .06), .0021, 4200); n = steigung(aermel, v, 1e-3); y = v[:, 1]; b = y > -.090
     c = np.where(b[:, None], V(.018, .019, .022), V(.040, .050, .046)) * (1 + .22 * rausch3(v, 210, 7) + .16 * rausch3(v, 40, 9))[:, None]; naht = np.exp(-((y + .096) / .0016) ** 2); c = c * (1 - .5 * naht[:, None]); inn = np.einsum('ij,ij->i', n[:, [0, 2]], v[:, [0, 2]]) < 0; c[inn] *= .25
-    F.dazu(v, f, n, c, 'arm', rauh=.92); F.schreiben('hand', .016, .8)
+    g['ellbogen'] = ('arm', V(0, -.25, 0)); F.namen.append('ellbogen'); F.dazu(v, f, n, c, [('arm', V(0, 0, 0), V(0, -.25, 0)), ('ellbogen', V(0, -.25, 0), V(0, -.51, 0))], rauh=.92, weich=.5); F.schreiben('hand', .016, .8)
 
 # ================= Beine: Jackensaum, Arbeitshose, Stiefel. Blick nach -Z, y oben, Füße auf 0 =================
 def beine():

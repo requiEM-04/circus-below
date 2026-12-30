@@ -25,7 +25,7 @@ export class Litze {
   regen(name) { this.regung = { name, t: 0 }; this.letzte = name; this.beiTon && this.beiTon(REGUNGEN[name].ton); }
   /** ziel = Punkt in der Welt, den die Augen suchen. pose(d, t) kann alles überschreiben (Jumpscares) */
   bild(dt, ziel, pose) {
-    const t = this.zeit += dt, d = this.d, k = this.k; for (const n in d) d[n].x = d[n].y = d[n].z = 0;
+    const t = this.zeit += dt, d = this.d, k = this.k; for (const n in d) d[n].x = d[n].y = d[n].z = 0; k.armL.position.copy(k.armL.userData.ruhe); k.armR.position.copy(k.armR.userData.ruhe);
     // Stehen: Atem, Gewicht verlagern, feines Zittern in den Kabeln
     const atem = Math.sin(t * 1.15), wieg = Math.sin(t * .37) + .5 * Math.sin(t * .61 + 1);
     d.bauch.x += .10 + atem * .012; d.brust.x += .13 - atem * .022; d.hals.x -= .10; d.kopf.x += -.02 + atem * .012 + .02 * Math.sin(t * .5);

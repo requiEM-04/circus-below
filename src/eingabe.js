@@ -6,7 +6,7 @@ export const mass = () => ein.hoch ? { b: innerHeight, h: innerWidth } : { b: in
 const ort = (t) => ein.hoch ? [t.clientY, innerWidth - t.clientX] : [t.clientX, t.clientY];
 export function leeren() { finger.clear(); tasten.clear(); Object.assign(ein, { mx: 0, mz: 0, rennen: false, blickX: 0, blickY: 0, zugX: 0, zugY: 0, greift: false, greifNeu: false, kriechNeu: false }); stick.className = ''; stick.style.transform = knauf.style.transform = ''; greif.classList.remove('an'); }
 /** Der Greifknopf ist nur da, wenn es etwas zu greifen gibt */
-export function greifZeigen(art) { if (greif.dataset.art === art) return; if (!greif.dataset.art) seit = performance.now(); greif.dataset.art = art; $('greif-text').textContent = { tuer: 'Halten + ziehen', ding: 'Nehmen', ablegen: 'Ablegen' }[art] || ''; }
+export function greifZeigen(art) { if (greif.dataset.art === art) return; if (!greif.dataset.art) seit = performance.now(); greif.dataset.art = art; $('greif-text').textContent = { tuer: 'Ziehen', ding: 'Nehmen', ablegen: 'Ablegen' }[art] || ''; }
 
 function stickSetzen(f) {
   let dx = f.x - f.x0, dy = f.y - f.y0; const L = Math.hypot(dx, dy) || 1, s = Math.min(1, Math.max(0, (L / R - .14) / .70)); ein.mx = dx / L * s; ein.mz = dy / L * s;

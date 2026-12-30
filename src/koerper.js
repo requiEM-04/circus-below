@@ -20,7 +20,7 @@ const RUHE = { o: v3(.165, -.185, -.33), q: lage(v3(-.24, .30, -1), v3(-.10, 1, 
 
 export class Hand {
   constructor(form, kamera) {
-    this.probe = neueProbe(); Object.assign(this, gestalt(form, formStoff(this.probe))); this.kamera = kamera; kamera.add(this.netz); this.netz.renderOrder = 10; this.frei = true;
+    this.probe = neueProbe(); Object.assign(this, gestalt(form, formStoff(this.probe, { mat: { transparent: true } }))); this.kamera = kamera; kamera.add(this.netz); this.netz.renderOrder = 10; this.frei = true;
     this.netz.onBeforeRender = (r) => { if (this.frei) r.clearDepth(); }; // sticht nie durch Wände; beim Greifen gilt die echte Tiefe
     this.o = RUHE.o.clone(); this.q = RUHE.q.clone(); this.haltung = JSON.parse(JSON.stringify(H.ruhe)); this.griffZeit = 0; this.art = null; this.ding = null; this.t = 0;
     this.traeger = new THREE.Group(); this.k.hand.add(this.traeger);
@@ -45,7 +45,7 @@ export class Hand {
     FINGER.forEach((n, i) => { for (let j = 0; j < 3; j++) { h.f[i][j] += (zh.f[i][j] - h.f[i][j]) * kf; this.k[n + j].rotation.x = -h.f[i][j] - (an ? 0 : Math.sin(this.t * (.8 + i * .17) + i * 2) * .025); } this.k[n + 0].rotation.z = h.s * (.12 - i * .085); });
     for (let j = 0; j < 3; j++) h.d[j] += (zh.d[j] - h.d[j]) * kf; this.k.daumen0.rotation.set(h.d[0], h.d[1], 0); this.k.daumen1.rotation.x = h.d[2]; this.k.daumen2.rotation.x = h.d[2] * .9;
     // Unterarm zeigt zum Ellbogen, die Hand dreht sich im Handgelenk
-    this.netz.position.copy(this.o); C.set(.27, -.47, .10 - .25 * g).lerp(A.set(.33, -.30, -.05), kr); C.subVectors(this.o, C).normalize(); lage(C.clone(), v3(-.1, .6, .8), P); this.k.arm.quaternion.copy(P); this.k.hand.quaternion.copy(P.invert().multiply(this.q));
+    this.netz.position.copy(this.o); C.set(.27 + .03 * g, -.47 + .03 * g, .10 + .22 * g).lerp(A.set(.33, -.30, -.05), kr); C.subVectors(this.o, C).normalize(); lage(C.clone(), v3(-.1, .6, .8), P); this.k.arm.quaternion.copy(P); this.k.hand.quaternion.copy(P.invert().multiply(this.q)); this.k.ellbogen.position.y = -.25 - Math.max(0, this.o.length() - .36); // Ärmel reicht immer bis aus dem Bild
   }
 }
 
@@ -61,6 +61,6 @@ export class Beine {
     }
     k.becken.rotation.set(s.rennt ? -.08 : 0, Math.sin(c) * .05 * st, 0); const kr = weich(s.tief), g = this.gruppe; g.position.set(s.x, y + (.83 - tiefst) * -1, s.z); g.rotation.set(0, s.gier + this.dreh * (1 - kr), 0);
     // Oberkörper hinter die Augen; beim Kriechen liegt der Körper nach hinten
-    this.netz.position.set(0, -kr * .62, .21 + kr * 1.0); this.netz.rotation.x = -kr * 1.35; if (kr > .5) { k.schenkelL.rotation.x = .3 + .35 * Math.sin(c); k.schenkelR.rotation.x = .3 - .35 * Math.sin(c); k.wadeL.rotation.x = k.wadeR.rotation.x = -.7; } this.gruppe.visible = kr < .97;
+    const lehn = weich(Math.max(0, Math.min(1, (-s.nick - .35) / .7))) * .24 * (1 - kr); this.netz.rotation.x = -kr * 1.35 + lehn; this.netz.position.set(0, -kr * .62 + .9 * (1 - Math.cos(lehn)), .20 + kr * 1.0); if (kr > .5) { k.schenkelL.rotation.x = .3 + .35 * Math.sin(c); k.schenkelR.rotation.x = .3 - .35 * Math.sin(c); k.wadeL.rotation.x = k.wadeR.rotation.x = -.7; } this.gruppe.visible = kr < .97;
   }
 }

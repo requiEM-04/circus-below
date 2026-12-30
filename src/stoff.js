@@ -13,7 +13,7 @@ vec3 CustomToneMapping( vec3 color ) {
   k = mix( vec3( g ), k, 0.90 ); k += ( 1.0 - smoothstep( 0.0, 0.3, g ) ) * vec3( -0.002, 0.0006, 0.004 );
   k = mix( k, vec3( g * 1.25 + 0.05, g * 0.10, g * 0.06 ), uRot );
   float n = fract( sin( dot( gl_FragCoord.xy + fract( uZeit ) * 91.7, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
-  return saturate( k + ( n - 0.5 ) * ( 0.010 + 0.05 * sqrt( max( g, 0.0 ) ) * ( 1.0 - g ) * 0.55 ) );
+  return saturate( k + ( n - 0.5 ) * ( 0.007 + 0.03 * sqrt( max( g, 0.0 ) ) * ( 1.0 - g ) * 0.55 ) );
 }`);
 function look(s) { s.uniforms.uZeit = BLICK.zeit; s.uniforms.uHell = BLICK.helligkeit; s.uniforms.uRot = BLICK.rot; s.uniforms.uGroesse = BLICK.groesse; }
 
