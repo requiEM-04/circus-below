@@ -1,17 +1,17 @@
 // Circus Below: Ablauf, Welt, Greifen, Jumpscare
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { BLICK, Proben, raumStoff, glattStoff, formStoff, neueProbe } from './stoff.js';
-import { formLesen, gestalt } from './form.js';
-import { Raum } from './raum.js';
-import { Tuer, TUER } from './tuer.js';
-import { Spieler } from './spieler.js';
-import { Hand, Beine } from './koerper.js';
-import { Litze } from './litze.js';
-import { waehlen } from './jumpscares.js';
-import { ein, eingabeStarten, bildEnde, leeren, greifZeigen, mass } from './eingabe.js';
-import { E, speichern, wackel } from './einstellungen.js';
-import { Ton } from './ton.js';
+import { BLICK, Proben, raumStoff, glattStoff, formStoff, neueProbe } from './stoff.js?v=0.1.0';
+import { formLesen, gestalt } from './form.js?v=0.1.0';
+import { Raum } from './raum.js?v=0.1.0';
+import { Tuer, TUER } from './tuer.js?v=0.1.0';
+import { Spieler } from './spieler.js?v=0.1.0';
+import { Hand, Beine } from './koerper.js?v=0.1.0';
+import { Litze } from './litze.js?v=0.1.0';
+import { waehlen } from './jumpscares.js?v=0.1.0';
+import { ein, eingabeStarten, bildEnde, leeren, greifZeigen, mass } from './eingabe.js?v=0.1.0';
+import { E, speichern, wackel } from './einstellungen.js?v=0.1.0';
+import { Ton } from './ton.js?v=0.1.0';
 
 const $ = (id) => document.getElementById(id), DEG = Math.PI / 180, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), klemm = (x, a, b) => Math.min(b, Math.max(a, x)), winkel = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const datei = async (n, art) => { const e = window.__DATEIEN && window.__DATEIEN[n]; const r = await fetch(e || 'assets/' + n + '?v=0.1.0'); if (!r.ok) throw new Error(n + ' fehlt'); return r[art](); };

@@ -1,5 +1,5 @@
 // Töne: alles per Code erzeugt, keine Dateien. Raumhall, Richtung, Begrenzer.
-import { E } from './einstellungen.js';
+import { E } from './einstellungen.js?v=0.1.0';
 
 const SR = 44100;
 

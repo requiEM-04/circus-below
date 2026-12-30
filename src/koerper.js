@@ -1,7 +1,7 @@
 // Der eigene Körper: rechte Hand (immer im Bild, greift an Türen und Dinge) und Beine beim Blick nach unten
 import * as THREE from 'three';
-import { gestalt } from './form.js';
-import { formStoff, neueProbe } from './stoff.js';
+import { gestalt } from './form.js?v=0.1.0';
+import { formStoff, neueProbe } from './stoff.js?v=0.1.0';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z), M = new THREE.Matrix4(), A = v3(), B = v3(), C = v3(), D = v3(), Q = new THREE.Quaternion(), P = new THREE.Quaternion();
 /** Drehung aus Fingerrichtung f und Handrücken b */
