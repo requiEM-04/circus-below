@@ -21,7 +21,7 @@ def rausch3(p, f, seed=0):
     r = np.random.RandomState(seed); a = 0
     for i in range(7): w = norm(r.randn(3)) * f * (0.6 + 0.8 * r.rand()); a = a + np.sin(p @ w + r.rand() * 6.28)
     return a / 3.2
-def flaeche(sdf, lo, hi, d, ziel):
+def flaeche(sdf, lo, hi, d, ziel, ganz=False):
     """Formel -> Dreiecksnetz, auf 'ziel' Dreiecke vereinfacht"""
     lo, hi = np.array(lo, float), np.array(hi, float); n = np.ceil((hi - lo) / d).astype(int) + 1
     ax = [lo[i] + np.arange(n[i]) * d for i in range(3)]; w = np.empty(n, np.float32)
@@ -29,6 +29,9 @@ def flaeche(sdf, lo, hi, d, ziel):
         g = np.stack(np.meshgrid([x], ax[1], ax[2], indexing='ij'), -1)[0]; w[i] = sdf(g)
     v, f, _, _ = marching_cubes(w, 0, spacing=(d, d, d)); v = v + lo; f = f[:, ::-1]
     e = v[f]; vol = np.einsum('ij,ij->i', e[:, 0], np.cross(e[:, 1], e[:, 2])).sum(); f = f if vol > 0 else f[:, ::-1]
+    if ganz:  # lose Splitter weg
+        from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+        _, l = connected_components(coo_matrix((np.ones(len(f) * 2), (np.r_[f[:, 0], f[:, 1]], np.r_[f[:, 1], f[:, 2]])), (len(v),) * 2)); f = f[l[f[:, 0]] == np.bincount(l).argmax()]; b = np.unique(f); neu = np.zeros(len(v), int); neu[b] = np.arange(len(b)); v, f = v[b], neu[f]
     if len(f) > ziel:
         me = bpy.data.meshes.new('x'); me.from_pydata(v.tolist(), [], f.tolist()); o = bpy.data.objects.new('x', me); bpy.context.scene.collection.objects.link(o)
         m = o.modifiers.new('d', 'DECIMATE'); m.ratio = ziel / len(f); q = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); q.calc_loop_triangles()
@@ -117,7 +120,7 @@ def hand():
             for i, (_, a, b) in enumerate(k):
                 if i == 0: continue
                 d = norm(b - a); t = (P - a) @ d; nah = np.exp(-(np.linalg.norm(P - a, axis=-1) / .011) ** 2); falten = falten + nah * np.exp(-((np.mod(t + .0045, .003) - .0015) / .0005) ** 2) * (np.abs(t) < .0045) * .00045
-        for y0, k in ((.062, .15), (.049, -.25)): falten = falten + np.exp(-((P[..., 1] - y0 - P[..., 0] * k) / .0009) ** 2) * (P[..., 2] < -.004) * (np.abs(P[..., 0]) < .032) * .0009
+        for y0, k in ((.062, .15), (.049, -.25)): falten = falten + np.exp(-((P[..., 1] - y0 - P[..., 0] * k) / .0009) ** 2) * (P[..., 2] < -.004) * (np.abs(P[..., 0]) < .032) * .0004
         return s + falten
     v, f = flaeche(haut, (-.095, -.09, -.05), (.06, .205, .035), .0011, 9500); n = steigung(haut, v); F = Form(g)
     nagel = np.min([ein_finger(v, k)[1] for k in ketten], 0)
@@ -262,13 +265,17 @@ def litze():
         else: d = np.maximum(d, -(trenn - .004)) ; d = np.maximum(d, -(m)); bruch = (q[..., 0] * .80 - (q[..., 1] - .062) * .72 + .040) + .012 * np.sin(q[..., 1] * 95) + .007 * np.sin(q[..., 0] * 210 + 1) + .006 * np.sin(q[..., 1] * 260); d = np.maximum(d, -(bruch))
         return d
     for unten in (False, True):
-        fn = lambda P: schale(P, unten); v, f = flaeche(fn, M + V(-.135, -.175, -.02), M + V(.135, .175, .16), .0022, 3600 if unten else 7200); n = steigung(fn, v, 7e-4); q = v - M; vorn = n[:, 2] > -.1
+        fn = lambda P: schale(P, unten); v, f = flaeche(fn, M + V(-.135, -.175, -.02), M + V(.135, .175, .16), .0016, 9000 if unten else 21000, True); n = steigung(fn, v, 7e-4); q = v - M; vorn = n[:, 2] > -.1
         c = np.tile(V(.60, .53, .40), (len(v), 1)); x, y = q[:, 0], q[:, 1]
         for a in auge: e = np.hypot(x - a[0], y - a[1]); schwarz = 1 - glatt(e + .0015 * rausch3(v, 300, 3), .0315, .033); raute = 1 - glatt(np.abs(x - a[0]) / .013 + np.abs(y - a[1]) / .075, .93, 1.0); dk = np.maximum(schwarz, raute)[:, None]; c = c * (1 - dk) + V(.018, .016, .018) * dk
         for sx in (1, -1): r = 1 - glatt(np.hypot(x - sx * .066, y + .022) + .002 * rausch3(v, 200, 4), .0195, .021); c = c * (1 - r[:, None]) + V(.36, .030, .022) * r[:, None]
         l = 1 - glatt(np.abs(y + .062 - 5.4 * x ** 2) + .001 * rausch3(v, 300, 6), .0215, .023); l = l * (np.abs(x) < .085); c = c * (1 - l[:, None]) + V(.24, .012, .012) * l[:, None]
         riss = np.exp(-((rausch3(v, 38, 31) + .25 * rausch3(v, 130, 32)) / .030) ** 2) * glatt(rausch3(v, 16, 33), -.1, .5); c *= (1 - .8 * riss)[:, None]; ab = glatt(rausch3(v, 60, 41) + .5 * rausch3(v, 190, 42), .85, .98); c = c * (1 - ab[:, None]) + V(.11, .058, .034) * ab[:, None]
-        lauf = glatt(rausch3(v * V(1, .10, 1), 210, 44), .25, 1.3) * glatt(.09 - y, 0, .12) * .55; c *= 1 - lauf[:, None] * V(.65, .78, .9); c[~vorn] = V(.05, .035, .025); F.dazu(v, f, n, c * (1 + .08 * rausch3(v, 25, 8))[:, None], 'kiefer' if unten else 'kopf', .30 + ab * .5 + lauf * .3, ab * .4)
+        lauf = glatt(rausch3(v * V(1, .10, 1), 210, 44), .25, 1.3) * glatt(.09 - y, 0, .12) * .55; c *= 1 - lauf[:, None] * V(.65, .78, .9); 
+        # eingetrocknete Rinnsale aus Augen und Mund
+        for x0, y0, l, b in ((-.046, .012, .075, .0032), (-.034, .008, .045, .0022), (.050, .010, .060, .0026), (.036, .006, .034, .002), (-.052, -.055, .075, .0042), (-.020, -.068, .062, .003), (.012, -.070, .080, .0046), (.044, -.058, .058, .003), (.060, -.050, .04, .0022), (-.004, -.07, .05, .002)):
+            t = (y0 - y) / l; w = (1 - glatt(np.abs(x - x0 - .0016 * np.sin(y * 190 + x0 * 99)) / (b * (1 - .35 * t) + b * .8 * np.exp(-((t - .95) / .06) ** 2)), .7, 1.1)) * (t > 0) * (t < 1); c = c * (1 - .93 * w[:, None]) + V(.085, .006, .004) * .93 * w[:, None]
+        c[~vorn] = V(.05, .035, .025); F.dazu(v, f, n, c * (1 + .08 * rausch3(v, 25, 8))[:, None], 'kiefer' if unten else 'kopf', .30 + ab * .5 + lauf * .3, ab * .4)
     for unten in (False, True):  # Zähne: vergilbte Klaviertasten
         for i in range(9):
             x = (i - 4) * .0148; y = -.062 + 5.4 * x * x + (-.0085 if unten else .0085); z = ra_[2] * math.sqrt(max(0, 1 - (x / ra_[0]) ** 2 - (y / ra_[1]) ** 2)) - .012; h = .0125 + .003 * R.rand(); z0 = M + V(x, y, z)
@@ -286,7 +293,7 @@ def litze():
         ader = glatt(np.sin(wi * 9 + 3 * np.sin(a * 7) + m[0] * 90), .55, 1) * glatt(a, .55, 1.15) * blut; c = c * (1 - ader[:, None]) + V(.38, .02, .012) * ader[:, None]; ir = farbe * (.55 + .6 * np.abs(np.sin(wi * 13 + a * 4)))[:, None] * (1 - .6 * glatt(a, .38, .52))[:, None]; c = c * (1 - iris[:, None]) + ir * iris[:, None]; c *= 1 - .97 * pup[:, None]
         F.dazu(np.array(v) * r + m, fl, n, c, name, .06, 0, hell * iris * (1 - pup))
     BLAU, BERN, ROT, GRUEN = V(.05, .22, .34), V(.85, .38, .06), V(.55, .04, .02), V(.12, .24, .07)
-    auge_('auge0', 'kopf', M + V(.043, .030, .078), .0265, V(0, 0, 1), BERN, .7, .55); auge_('auge1', 'kopf', M + V(-.043, .034, .066), .0255, V(0, 0, 1), BLAU, .9)
+    auge_('auge0', 'kopf', M + V(.043, .030, .072), .0265, V(0, 0, 1), BERN, .7, .55); auge_('auge1', 'kopf', M + V(-.043, .032, .062), .0255, V(0, 0, 1), BLAU, .9)
     auge_('auge2', 'kopf', M + V(-.080, .098, .046), .0190, V(-.4, .3, 1), GRUEN, .5); auge_('auge3', 'kopf', M + V(-.022, .122, .052), .0140, V(0, .5, 1), ROT, .8, .25); auge_('auge4', 'kopf', M + V(.092, -.030, -.012), .0165, V(1, 0, .4), BLAU, .5)
     auge_('auge5', 'brust', V(.082, 1.605, .058), .0230, V(.2, .1, 1), GRUEN, .7); auge_('auge6', 'brust', V(-.100, 1.520, .098), .0205, V(-.3, 0, 1), BLAU, .9); auge_('auge7', 'brust', V(.060, 1.395, .108), .0175, V(.2, -.1, 1), BERN, .6, .3); auge_('auge8', 'bauch', V(-.035, 1.270, .072), .0215, V(-.1, 0, 1), BLAU, .8)
     auge_('auge9', 'armL', V(.232, 1.560, .030), .0190, V(.3, .1, 1), BLAU, .7); auge_('auge10', 'armR', V(-.262, 1.400, .010), .0160, V(-.3, 0, 1), GRUEN, .7); auge_('auge11', 'elleL', V(.330, 1.120, .032), .0150, V(.4, 0, 1), ROT, .8); auge_('auge12', 'beinR', V(-.112, .860, .062), .0185, V(-.2, .1, 1), BERN, .7, .2)

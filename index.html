@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Circus Below">
+<meta name="theme-color" content="#050506">
+<title>Circus Below</title>
+<link rel="manifest" href="app.webmanifest">
+<link rel="stylesheet" href="stil.css?v=0.1.0">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<div id="buehne">
+  <canvas id="leinwand"></canvas>
+  <div id="hud">
+    <i id="kreuz"></i>
+    <div id="kraft"><i></i></div>
+    <div id="hinweis" role="status"></div>
+    <div id="stick"><i></i></div>
+    <div class="tk" id="greif" data-art="" role="button" aria-label="Greifen"><svg viewBox="0 0 100 100"><path d="M36 76 24 54l7-4 8 9V30h7v22h3V25h7v27h3V29h7v25h3V37h7v26l-8 15z" fill="currentColor"/></svg><span id="greif-text"></span></div>
+    <div class="tk" id="kriech" role="button" aria-label="Kriechen"><svg viewBox="0 0 100 100"><path d="M20 72h60v6H20zM68 38h12v12H68zM24 62l16-18h22l6 8-6 5-5-5H46l-4 6 6 4v4H24z" fill="currentColor"/></svg></div>
+    <div class="tk" id="halt" role="button" aria-label="Pause"><svg viewBox="0 0 100 100"><path d="M36 28h9v44h-9zM55 28h9v44h-9z" fill="currentColor"/></svg></div>
+  </div>
+  <div id="schwarz" class="weg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+
+  <div class="schirm" id="laden"><p id="ladetext">Der Keller wird aufgeschlossen</p><div class="balken"><i id="ladebalken"></i></div></div>
+  <div class="schirm aus" id="menue">
+    <h1>Circus<br>Below</h1>
+    <button class="gross" data-tu="los">Runtergehen</button>
+    <button data-tu="optionen">Einstellungen</button>
+    <p>v0.1.0 · Kopfhörer empfohlen</p>
+  </div>
+  <div class="schirm aus" id="pausenmenue"><h2>Pause</h2><button class="gross" data-tu="los">Weiter</button><button data-tu="optionen">Einstellungen</button><button data-tu="menue">Zum Menü</button></div>
+  <div class="schirm aus" id="optionen"><h2>Einstellungen</h2><div id="liste"></div><button data-tu="zurueck">Zurück</button></div>
+</div>
+<script type="module" src="src/main.js?v=0.1.0"></script>
+</body>
+</html>
