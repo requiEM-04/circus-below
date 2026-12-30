@@ -1,6 +1,12 @@
 // Lädt die Formen aus werkzeug/formen.py (eigenes, kleines Format) und macht daraus Netze mit Knochen
 import * as THREE from 'three';
 
+/** Datei holen; die Vorschau (werkzeug/vorschau.py) legt die Dateien stattdessen als Base64 in window.__DATEIEN */
+export async function datei(n, art) {
+  const e = window.__DATEIEN && window.__DATEIEN[n], r = e ? new Response(Uint8Array.from(atob(e), (c) => c.charCodeAt(0)), { headers: { 'Content-Type': n.endsWith('webp') ? 'image/webp' : 'application/octet-stream' } }) : await fetch('assets/' + n + '?v=0.1.0');
+  if (!r.ok) throw new Error(n + ' fehlt'); return r[art]();
+}
+
 export function formLesen(puffer) {
   const L = new DataView(puffer).getUint32(0, true), kopf = JSON.parse(new TextDecoder().decode(new Uint8Array(puffer, 4, L))), n = kopf.n; let o = 4 + L;
   const nimm = (T, k) => { const a = new T(puffer, o, n * k); o += a.byteLength; return a; }, g = new THREE.BufferGeometry(), setze = (name, a, k, norm) => g.setAttribute(name, new THREE.BufferAttribute(a, k, norm));

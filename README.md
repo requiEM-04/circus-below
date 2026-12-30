@@ -28,6 +28,7 @@ Python 3.13 mit bpy 5.3, numpy, Pillow, scipy, scikit-image.
 | Figur, Hand, Beine, Dinge | `python werkzeug/formen.py -- assets [litze hand beine dinge]` |
 | Räume und Licht (nach jeder Änderung am Plan) | `python werkzeug/welt.py -- assets 300`, dauert etwa 14 Minuten |
 | Oberflächen für später | `python werkzeug/texturen.py assets [beton …]` |
+| Vorschau-Ordner | `python werkzeug/vorschau.py /tmp/vorschau` |
 | Prüfung Türen und Laufen | `node werkzeug/pruefen.mjs` |
 
 Lokal: `python -m http.server`, dann `http://localhost:8000/`. Lizenz three.js: `vendor/LIZENZ-three.txt` (MIT).
