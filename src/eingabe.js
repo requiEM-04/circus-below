@@ -1,90 +1,48 @@
-// Eingabe: Tasten nach e.code, Maus roh, Pointer Lock mit Rückfall, Browser-Kürzel
-import { E } from './einstellungen.js?v=0.11.1';
+// Eingabe. Handy zuerst: Stick links (schwebt unterm Daumen), rechts schauen, zwei Knöpfe. Maus und Tastatur nur zum Testen.
+// Hochkant wird das Spiel gedreht gezeichnet, darum laufen alle Finger durch ort().
+export const ein = { mx: 0, mz: 0, rennen: false, blickX: 0, blickY: 0, zugX: 0, zugY: 0, greift: false, greifNeu: false, kriechNeu: false, an: false, hoch: false };
+const $ = (id) => document.getElementById(id), finger = new Map(), R = 50, tasten = new Set(); let stick, knauf, greif, seit = 0;
+export const mass = () => ein.hoch ? { b: innerHeight, h: innerWidth } : { b: innerWidth, h: innerHeight };
+const ort = (t) => ein.hoch ? [t.clientY, innerWidth - t.clientX] : [t.clientX, t.clientY];
+export function leeren() { finger.clear(); tasten.clear(); Object.assign(ein, { mx: 0, mz: 0, rennen: false, blickX: 0, blickY: 0, zugX: 0, zugY: 0, greift: false, greifNeu: false, kriechNeu: false }); stick.className = ''; stick.style.transform = knauf.style.transform = ''; greif.classList.remove('an'); }
+/** Der Greifknopf ist nur da, wenn es etwas zu greifen gibt */
+export function greifZeigen(art) { if (greif.dataset.art === art) return; if (!greif.dataset.art) seit = performance.now(); greif.dataset.art = art; $('greif-text').textContent = { tuer: 'Ziehen', ding: 'Nehmen', ablegen: 'Ablegen' }[art] || ''; }
 
-export const ein = {
-  gedrueckt: new Set(),
-  frisch: new Set(),       // in diesem Bild neu gedrückt (Codes)
-  maus: [false, false, false],
-  mausFrisch: [false, false, false],
-  dx: 0, dy: 0,
-  gefangen: false,
-  aktiv: false,            // Spiel will Eingaben
-  aufFang: null,           // Rückruf bei Fang-Änderung
-  tasteWarten: null,       // Rückruf für Tasten-Neubelegung
-  // Touch (touch.js): Aktionen statt Tasten, Stick -1..1, Blick in Grad
-  touch: false, akt: new Set(), aktFrisch: new Set(), stick: { x: 0, y: 0 }, tx: 0, ty: 0,
-};
-
-export function taste(aktion) { return ein.gedrueckt.has(E.tasten[aktion]) || ein.akt.has(aktion); }
-export function tasteFrisch(aktion) { return ein.frisch.has(E.tasten[aktion]) || ein.aktFrisch.has(aktion); }
-
-let leinwand;
-
-export function eingabeStarten(canvas) {
-  leinwand = canvas;
-  addEventListener('keydown', (e) => {
-    if (ein.tasteWarten) { e.preventDefault(); const f = ein.tasteWarten; ein.tasteWarten = null; f(e.code); return; }
-    if (ein.aktiv && ein.gefangen) {
-      // Browser-Kürzel abfangen, soweit möglich (Strg = Ducken)
-      if (e.code !== 'Escape' && e.code !== 'F11' && e.code !== 'F12') e.preventDefault();
+function stickSetzen(f) {
+  let dx = f.x - f.x0, dy = f.y - f.y0; const L = Math.hypot(dx, dy) || 1, s = Math.min(1, Math.max(0, (L / R - .14) / .70)); ein.mx = dx / L * s; ein.mz = dy / L * s;
+  // Rennen: den Stick deutlich über den Ring nach vorn schieben. Eigene Schwelle zum Zurückfallen, damit nichts flackert
+  const vorn = -dy / L > .55; ein.rennen = vorn && L > R * (ein.rennen ? 1.2 : 1.5); stick.className = 'an' + (ein.rennen ? ' rennt' : '');
+  const max = R * 1.75; if (L > max) { f.x0 += dx * (1 - max / L); f.y0 += dy * (1 - max / L); dx *= max / L; dy *= max / L; }
+  stick.style.transform = `translate(${f.x0}px,${f.y0}px)`; knauf.style.transform = `translate(${dx}px,${dy}px)`;
+}
+export function eingabeStarten(leinwand, beruehrt) {
+  stick = $('stick'); knauf = stick.firstElementChild; greif = $('greif'); const o = { passive: false };
+  addEventListener('touchstart', (e) => {
+    beruehrt(); if (!ein.an || e.target.closest('button:not(.tk)')) return; e.preventDefault();
+    for (const t of e.changedTouches) {
+      const [x, y] = ort(t), k = t.target.closest && t.target.closest('.tk'); let rolle = 'blick';
+      // Knopf taucht unter dem Daumen auf: die ersten Augenblicke zählt die Berührung noch als Umsehen
+      if (k && !(k === greif && (!greif.dataset.art || performance.now() - seit < 180))) { rolle = k.id; k.classList.add('an'); if (rolle === 'greif') { ein.greift = ein.greifNeu = true; } if (rolle === 'kriech') ein.kriechNeu = true; }
+      else if (x < mass().b * .42 && ![...finger.values()].some((f) => f.rolle === 'stick')) rolle = 'stick';
+      const f = { rolle, x, y, t: e.timeStamp, x0: Math.max(R * 1.1, x), y0: Math.min(mass().h - R * .8, y), el: k }; finger.set(t.identifier, f); if (rolle === 'stick') stickSetzen(f);
     }
-    if (!e.repeat) ein.frisch.add(e.code);
-    ein.gedrueckt.add(e.code);
-  });
-  addEventListener('keyup', (e) => { ein.gedrueckt.delete(e.code); });
-  addEventListener('blur', () => { ein.gedrueckt.clear(); ein.maus = [false, false, false]; });
-  addEventListener('mousedown', (e) => {
-    if (!ein.gefangen) return;
-    ein.maus[e.button] = true; ein.mausFrisch[e.button] = true;
-  });
-  addEventListener('mouseup', (e) => { ein.maus[e.button] = false; });
-  addEventListener('wheel', (e) => { if (ein.gefangen && Math.abs(e.deltaY) > 2) ein.aktFrisch.add('wechseln'); }, { passive: true });
-  addEventListener('contextmenu', (e) => e.preventDefault());
-  let letzteDx = 0, letzteDy = 0;
-  addEventListener('mousemove', (e) => {
-    if (!ein.gefangen) return;
-    const mx = e.movementX, my = e.movementY;
-    // Ausreißer: plötzlicher Riesensprung ohne Vorlauf -> verwerfen (kein "Herumspringen" der Kamera)
-    if ((Math.abs(mx) > 300 && Math.abs(mx) > Math.abs(letzteDx) * 8 + 60) || (Math.abs(my) > 300 && Math.abs(my) > Math.abs(letzteDy) * 8 + 60)) { letzteDx = letzteDy = 0; return; }
-    letzteDx = mx; letzteDy = my;
-    ein.dx += mx; ein.dy += my;
-  });
-  document.addEventListener('pointerlockchange', () => {
-    if (ein.touch) return;
-    ein.gefangen = document.pointerLockElement === leinwand;
-    if (!ein.gefangen) { ein.maus = [false, false, false]; ein.gedrueckt.clear(); }
-    ein.aufFang && ein.aufFang(ein.gefangen);
-  });
-  document.addEventListener('fullscreenchange', () => {
-    try {
-      if (document.fullscreenElement && navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock();
-      else if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
-    } catch (_) { /* egal */ }
-  });
-  addEventListener('beforeunload', (e) => {
-    if (ein.aktiv && !ein.touch) { e.preventDefault(); e.returnValue = ''; }
-  });
+  }, o);
+  addEventListener('touchmove', (e) => {
+    if (!ein.an) return; e.preventDefault();
+    for (const t of e.changedTouches) {
+      const f = finger.get(t.identifier); if (!f) continue; const [x, y] = ort(t), dx = x - f.x, dy = y - f.y, dt = Math.max(4, e.timeStamp - f.t); f.x = x; f.y = y; f.t = e.timeStamp;
+      if (f.rolle === 'stick') stickSetzen(f); else if (f.rolle === 'greif') { ein.zugX += dx; ein.zugY += dy; }
+      else if (f.rolle === 'blick') { const g = 1 + .8 * Math.min(1, Math.max(0, (Math.hypot(dx, dy) / dt - .5) / 1.8)); ein.blickX += dx * g; ein.blickY += dy * g; }
+    }
+  }, o);
+  const ab = (e) => { for (const t of e.changedTouches) { const f = finger.get(t.identifier); if (!f) continue; finger.delete(t.identifier); if (e.cancelable) e.preventDefault(); if (f.el) f.el.classList.remove('an'); if (f.rolle === 'stick') { ein.mx = ein.mz = 0; ein.rennen = false; stick.className = ''; stick.style.transform = knauf.style.transform = ''; } if (f.rolle === 'greif') ein.greift = false; } };
+  addEventListener('touchend', ab, o); addEventListener('touchcancel', ab, o);
+  for (const n of ['gesturestart', 'gesturechange', 'dblclick', 'contextmenu']) document.addEventListener(n, (e) => e.preventDefault(), o);
+  // Testen am Rechner: WASD, Umschalt = rennen, C = kriechen, linke Maustaste = greifen und ziehen
+  const lauf = () => { const h = (a, b) => (tasten.has(a) ? 1 : 0) - (tasten.has(b) ? 1 : 0), x = h('KeyD', 'KeyA'), z = h('KeyS', 'KeyW'), l = Math.hypot(x, z) || 1; ein.mx = x / l; ein.mz = z / l; ein.rennen = tasten.has('ShiftLeft'); };
+  addEventListener('keydown', (e) => { if (!ein.an || e.repeat) return; tasten.add(e.code); if (e.code === 'KeyC') ein.kriechNeu = true; lauf(); });
+  addEventListener('keyup', (e) => { if (tasten.delete(e.code)) lauf(); });
+  leinwand.addEventListener('mousedown', () => { beruehrt(); if (!ein.an) return; if (document.pointerLockElement) ein.greift = ein.greifNeu = true; else { const p = leinwand.requestPointerLock && leinwand.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } });
+  addEventListener('mouseup', () => { if (!finger.size) ein.greift = false; }); addEventListener('mousemove', (e) => { if (!ein.an || !document.pointerLockElement) return; if (ein.greift) { ein.zugX += e.movementX; ein.zugY += e.movementY; } else { ein.blickX += e.movementX * .4; ein.blickY += e.movementY * .4; } });
 }
-
-// Am Handy gibt es nichts zu fangen: "gefangen" heißt dort nur, dass die Finger das Spiel steuern
-function touchFang(an) { if (ein.gefangen === an) return; ein.gefangen = an; if (!an) { ein.maus = [false, false, false]; ein.akt.clear(); ein.stick.x = ein.stick.y = 0; } ein.aufFang && ein.aufFang(an); }
-
-export async function fangen() {
-  if (ein.touch) { touchFang(true); return; }
-  if (!leinwand || document.pointerLockElement === leinwand) return;
-  try {
-    const p = leinwand.requestPointerLock({ unadjustedMovement: true });
-    if (p && p.then) await p;
-  } catch (_) {
-    try { const p = leinwand.requestPointerLock(); if (p && p.then) await p; } catch (_e) { /* abgelehnt */ }
-  }
-}
-
-export function loslassen() { if (ein.touch) touchFang(false); else if (document.pointerLockElement) document.exitPointerLock(); }
-
-export function bildEnde(tickLief) {
-  if (tickLief) frischLeeren();
-  ein.dx = 0; ein.dy = 0; ein.tx = 0; ein.ty = 0;
-}
-
-export function frischLeeren() { ein.frisch.clear(); ein.aktFrisch.clear(); ein.mausFrisch = [false, false, false]; }
+export function bildEnde() { ein.blickX = ein.blickY = ein.zugX = ein.zugY = 0; ein.greifNeu = ein.kriechNeu = false; }

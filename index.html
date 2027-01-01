@@ -6,216 +6,40 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Vowfire">
-<meta name="theme-color" content="#101214">
-<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-title" content="Circus Below">
+<meta name="theme-color" content="#050506">
+<title>Circus Below</title>
+<meta name="claude:search" content="Circus Below: Ego-Horrorspiel fürs Handy. Ein verlassener, grauer Keller unter einem Zirkus mit neun Räumen, Türen zum Ziehen und Aufstoßen und einer Clown-Figur aus Kabeln, die einen erschreckt.">
 <link rel="manifest" href="app.webmanifest">
-<link rel="apple-touch-icon" href="assets/symbol-180.png">
-<title>Vowfire</title>
-<link rel="stylesheet" href="stil.css?v=0.11.1">
-<link rel="icon" href="assets/symbol-180.png">
+<link rel="stylesheet" href="stil.css?v=0.1.0">
 <script type="importmap">
-{ "imports": {
-  "three": "./vendor/three.module.js",
-  "three/addons/": "./vendor/addons/"
-} }
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
 </script>
 </head>
 <body>
-<canvas id="leinwand"></canvas>
-
-<!-- Handy: Stick und Knöpfe (touch.js) -->
-<div id="touch"></div>
-
-<!-- HUD -->
-<div id="hud" class="aus">
-  <div id="fernrohr" class="aus"><svg viewBox="-100 -100 200 200" aria-hidden="true"><path d="M-97 0H-14M97 0H14M0 97V14" stroke="#0a0b0c" stroke-width="1.5"/><path d="M-16 0H-2M16 0H2M0 16V2M0 -97V-2" stroke="#0a0b0c" stroke-width=".45"/><path d="M-2 14h4M-1.4 24h2.8M-2 34h4M-1.4 44h2.8M-24 -1.4v2.8M24 -1.4v2.8M-34 -2v4M34 -2v4" stroke="#0a0b0c" stroke-width=".6"/><circle r="1" fill="#ff4a22"/></svg></div>
-  <canvas id="fadenkreuz" width="160" height="160"></canvas>
-  <div id="treffermarke"></div>
-  <div id="richtung"></div>
-  <div id="vignette"></div>
-  <div id="stille"></div>
-  <div id="oben">
-    <div id="runde-info"><span id="kern-stand" class="aus"><b id="stand-du">0</b><i>:</i><b id="stand-sie">0</b></span><span id="runde-zeit">0:00</span><span id="runde-gegner"></span></div>
-    <div id="meldungen"></div>
+<div id="buehne">
+  <canvas id="leinwand"></canvas>
+  <div id="hud">
+    <i id="kreuz"></i>
+    <div id="kraft"><i></i></div>
+    <div id="hinweis" role="status"></div>
+    <div id="stick"><i></i></div>
+    <div class="tk" id="greif" data-art="" role="button" aria-label="Greifen"><svg viewBox="0 0 100 100"><path d="M36 76 24 54l7-4 8 9V30h7v22h3V25h7v27h3V29h7v25h3V37h7v26l-8 15z" fill="currentColor"/></svg><span id="greif-text"></span></div>
+    <div class="tk" id="kriech" role="button" aria-label="Kriechen"><svg viewBox="0 0 100 100"><path d="M20 72h60v6H20zM68 38h12v12H68zM24 62l16-18h22l6 8-6 5-5-5H46l-4 6 6 4v4H24z" fill="currentColor"/></svg></div>
+    <div class="tk" id="halt" role="button" aria-label="Pause"><svg viewBox="0 0 100 100"><path d="M36 28h9v44h-9zM55 28h9v44h-9z" fill="currentColor"/></svg></div>
   </div>
-  <div id="leben-box"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 2h5v5.5H18v5h-5.5V18h-5v-5.5H2v-5h5.5z" fill="currentColor"/></svg><div id="leben-zahl">100</div><div class="balken"><div id="leben-spur"></div><div id="leben-balken"></div></div></div>
-  <div id="faehigkeiten"></div>
-  <div id="muni-box"><div><span id="muni-mag">25</span><span id="muni-res">75</span></div><div id="muni-striche"></div><div class="titel" id="waffen-name">HAUER</div></div>
-  <div id="nachlade-hinweis"></div><div id="nachlade-balken"><i></i></div>
-  <div id="zahlen"></div>
-  <div id="xray-hinweis"></div>
-  <div id="marken" class="aus"></div>
-  <div id="boss" class="aus"><span></span><div><i id="boss-balken"></i></div></div>
-  <div id="ansage" class="aus"></div>
-  <div id="arbeit" class="aus"><span id="arbeit-text"></span><div><i id="arbeit-balken"></i></div></div><div id="aufgabe" class="aus"></div>
-  <div id="fps" class="aus"></div>
+  <div id="schwarz" class="weg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+
+  <div class="schirm" id="laden"><p id="ladetext">Der Keller wird aufgeschlossen</p><div class="balken"><i id="ladebalken"></i></div></div>
+  <div class="schirm aus" id="menue">
+    <h1>Circus<br>Below</h1>
+    <button class="gross" data-tu="los">Runtergehen</button>
+    <button data-tu="optionen">Einstellungen</button>
+    <p>v0.1.0 · Kopfhörer empfohlen</p>
+  </div>
+  <div class="schirm aus" id="pausenmenue"><h2>Pause</h2><button class="gross" data-tu="los">Weiter</button><button data-tu="optionen">Einstellungen</button><button data-tu="menue">Zum Menü</button></div>
+  <div class="schirm aus" id="optionen"><h2>Einstellungen</h2><div id="liste"></div><button data-tu="zurueck">Zurück</button></div>
 </div>
-
-<!-- Menü -->
-<div id="menue" class="schirm">
-  <div class="menue-links">
-    <svg class="logo" viewBox="0 0 560 84" role="img" aria-label="VOWFIRE"><defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="84"><stop offset="0" stop-color="#ffb070"/><stop offset="1" stop-color="#ff6a1a"/></linearGradient><mask id="lm"><rect width="560" height="84" fill="#fff"/><path d="M-6 63L566 41" stroke="#000" stroke-width="5"/></mask></defs>
-  <g fill="none" stroke-width="15" stroke-miterlimit="6" mask="url(#lm)"><g stroke="#f1eee8"><path d="M7 2l25 74h4L61 2"/><path d="M86 24l16-14h26l16 14v36l-16 14h-26L86 60z"/><path d="M167 2l15 74h4l17-50 17 50h4l15-74"/></g><g stroke="url(#lg)"><path d="M272 82V10h50M272 42h40"/><path d="M349 2v80"/><path d="M379 82V10h32l12 11v17l-12 11h-32M406 49l19 33"/><path d="M505 10h-51v64h51M454 42h42"/></g></g></svg>
-    <div class="unterzeile">Taktischer Helden-Shooter</div>
-    <div class="knopfreihe haupt">
-      <button data-akt="spielen" class="gross">Spielen<small id="spiel-art"></small></button>
-    </div>
-    <div class="modus-info"><span id="modus-text"></span><b id="rekord-zeile"></b></div>
-    <div class="wahlen">
-    <div class="feld-reihe">
-      <span>Modus</span>
-      <div class="umschalter" id="moduswahl"><button data-w="raeumen">Räumen</button><button data-w="ansturm">Ansturm</button><button data-w="kern">Kern</button></div>
-    </div>
-    <div class="feld-reihe">
-      <span>Karte</span>
-      <div class="umschalter" id="kartenwahl"><button data-w="rohbau">Rohbau</button><button data-w="kessel">Kesselhaus</button></div>
-    </div>
-    <div class="feld-reihe">
-      <span>Bots</span>
-      <div class="umschalter" id="schwierigkeit">
-        <button data-w="leicht">Leicht</button><button data-w="mittel">Mittel</button><button data-w="schwer">Schwer</button>
-      </div>
-    </div>
-    <div class="feld-reihe">
-      <span>Waffe</span>
-      <div class="umschalter" id="waffenwahl"><button data-w="hauer">Hauer</button><button data-w="senkblei">Senkblei</button></div>
-    </div>
-    </div>
-    <div class="knopfreihe neben">
-      <button data-akt="stand">Schießstand</button>
-      <button data-akt="einstellungen">Einstellungen</button>
-      <button data-akt="steuerung">Steuerung</button>
-      <button data-akt="konto">Konto &amp; Werte</button>
-      <button data-akt="leistung">Leistungstest</button>
-    </div>
-    <div class="konto-zeile" id="konto-zeile">Gast · Werte werden nicht gespeichert</div>
-    <div class="app-hinweis">Vollbild am iPhone: in Safari auf Teilen tippen, dann „Zum Home-Bildschirm“.</div>
-    <div class="version" id="version"></div>
-  </div>
-  <div class="heldenkarte">
-    <div class="heldwahl" id="heldwahl" role="group" aria-label="Held wählen"><button data-w="rebar">Rebar<small>Bau</small></button><button data-w="hush">Hush<small>Schall</small></button><button data-w="glare">Glare<small>Licht</small></button></div>
-    <div class="held-kopf"><span class="heldname" id="held-name">REBAR</span><span class="heldrolle" id="held-rolle"></span></div>
-    <div class="faehigkeit-liste" id="faehigkeit-liste"></div>
-  </div>
-</div>
-
-<!-- Steuerung -->
-<div id="steuerung" class="schirm aus">
-  <div class="tafel breit">
-    <div class="titel">STEUERUNG</div>
-    <div class="nur-touch">
-      <div class="steuer-raster">
-        <div><b>Links ziehen</b> Laufen, leicht gezogen: leise</div><div><b>Rechts ziehen</b> Umsehen</div>
-        <div><b>Feuer</b> Halten und ziehen zielt weiter</div><div><b>Visier</b> Zielen an und aus</div>
-        <div><b>Pfeil hoch</b> Springen</div><div><b>Pfeil runter</b> Ducken an und aus</div>
-        <div><b>Kreispfeil</b> Nachladen</div><div><b>Pistole</b> Waffe wechseln</div><div><b>Kacheln unten</b> Fähigkeiten</div><div><b>Hand</b> Halten: Kern legen, entschärfen</div>
-      </div>
-      <p class="leise">Empfindlichkeit, Zielhilfe und Knopfgröße stehen in den Einstellungen.</p>
-    </div>
-    <div class="nur-maus">
-    <div class="steuer-raster">
-      <div><b>W A S D</b> Bewegen</div><div><b>Umschalt</b> Leise gehen</div>
-      <div><b>Strg</b> Ducken</div><div><b>Leertaste</b> Springen</div>
-      <div><b>Linksklick</b> Schießen</div><div><b>Rechtsklick</b> Zielen</div>
-      <div><b>R</b> Nachladen</div><div><b>C Q E X</b> Fähigkeiten</div><div><b>F</b> Kern legen, entschärfen</div><div><b>1 2</b> oder <b>Mausrad</b> Waffe wechseln</div>
-      <div><b>Esc</b> Pause</div><div><b>F2</b> Testtafel</div>
-    </div>
-    <p class="leise">Strg+W schließt im Browser den Tab. Im Vollbild (F11) sperrt das Spiel diese Kürzel.</p>
-    </div>
-    <button data-akt="zurueck">Zurück</button>
-  </div>
-</div>
-
-<!-- Konto -->
-<div id="konto" class="schirm aus">
-  <div class="tafel breit">
-    <div class="titel">KONTO</div>
-    <div id="konto-aus">
-      <p class="leise">Dieselben Konten wie in der Quizbude und in Ashveil (Name und Passwort).</p>
-      <div class="konto-form">
-        <label>Name<input id="konto-name" maxlength="16" autocomplete="username" spellcheck="false"></label>
-        <label>Passwort<input id="konto-pw" type="password" maxlength="64" autocomplete="current-password"></label>
-      </div>
-      <div class="konto-fehler" id="konto-fehler"></div>
-      <div class="knopfreihe waagrecht">
-        <button id="konto-anmelden" class="gross">Anmelden</button>
-        <button id="konto-neu">Neues Konto</button>
-      </div>
-    </div>
-    <div id="konto-an" class="aus">
-      <div class="konto-kopf"><span id="konto-wer"></span><button id="konto-abmelden">Abmelden</button></div>
-      <div id="konto-werte" class="werte-raster"></div>
-      <div class="untertitel">Letzte Runden</div>
-      <div id="konto-runden" class="runden-liste"></div>
-    </div>
-    <button data-akt="zurueck">Zurück</button>
-  </div>
-</div>
-
-<!-- Einstellungen -->
-<div id="einstellungen" class="schirm aus">
-  <div class="tafel breit">
-    <div class="titel">EINSTELLUNGEN</div>
-    <div class="reiter">
-      <button data-reiter="maus" class="an">Maus & Sicht</button>
-      <button data-reiter="kreuz">Fadenkreuz</button>
-      <button data-reiter="ton">Ton</button>
-      <button data-reiter="bild">Bild & Ruhe</button>
-      <button data-reiter="tasten" class="nur-maus">Tasten</button>
-    </div>
-    <div class="reiter-inhalt" id="einst-inhalt"></div>
-    <button data-akt="zurueck">Zurück</button>
-  </div>
-</div>
-
-<!-- Pause -->
-<div id="pause" class="schirm aus">
-  <div class="tafel">
-    <div class="titel">PAUSE</div>
-    <div class="knopfreihe">
-      <button data-akt="weiter" class="gross">Fortsetzen</button>
-      <button data-akt="einstellungen">Einstellungen</button>
-      <button data-akt="neustart">Neustart</button>
-      <button data-akt="menue">Hauptmenü</button>
-    </div>
-  </div>
-</div>
-
-<!-- Rundenende -->
-<div id="ende" class="schirm aus">
-  <div class="tafel">
-    <div class="titel" id="ende-titel">GERÄUMT</div>
-    <div class="rollen">
-      <div id="ende-werte"></div>
-      <div id="ende-konto" class="leise"></div>
-    </div>
-    <div class="knopfreihe">
-      <button data-akt="neustart" class="gross" id="ende-neu">Neue Runde</button>
-      <button data-akt="menue">Hauptmenü</button>
-    </div>
-  </div>
-</div>
-
-<!-- Ansturm: Verstärkung wählen -->
-<div id="wahl" class="aus"><div id="wahl-titel"></div><small id="wahl-text"></small><div id="wahl-karten"></div></div>
-
-<!-- Tod -->
-<div id="tod" class="aus"><div>AUSGESCHALTET</div><small><span id="tod-text">Neustart in</span> <span id="tod-zeit">3</span></small></div>
-
-<!-- Klick zum Fangen -->
-<div id="fang-hinweis" class="aus"><div class="tafel">Klicken, um weiterzuspielen</div></div>
-
-<!-- Handy hochkant / Grafikspeicher weg -->
-<div id="drehen"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M23 6h18l3 3v46l-3 3H23l-3-3V9z" fill="none" stroke="#a5a29b" stroke-width="3" stroke-dasharray="4 3"/><path d="M6 23l3-3h46l3 3v18l-3 3H9l-3-3z" fill="#101214" stroke="currentColor" stroke-width="3.4"/><path d="M50 28v8" stroke="currentColor" stroke-width="3"/></svg><div>Dreh dein Handy quer</div><small>Tut sich nichts? Schalte im Kontrollzentrum die Ausrichtungssperre aus.</small></div>
-<div id="grafik-weg" class="aus"><div class="tafel">Das Handy hat die Grafik angehalten. Tippen, um neu zu laden.</div></div>
-
-<!-- Testtafel -->
-<div id="testtafel" class="aus tafel"></div>
-
-<div id="laden" class="schirm"><svg class="logo" viewBox="0 0 560 84" role="img" aria-label="VOWFIRE"><defs><linearGradient id="lgb" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="84"><stop offset="0" stop-color="#ffb070"/><stop offset="1" stop-color="#ff6a1a"/></linearGradient><mask id="lmb"><rect width="560" height="84" fill="#fff"/><path d="M-6 63L566 41" stroke="#000" stroke-width="5"/></mask></defs>
-  <g fill="none" stroke-width="15" stroke-miterlimit="6" mask="url(#lmb)"><g stroke="#f1eee8"><path d="M7 2l25 74h4L61 2"/><path d="M86 24l16-14h26l16 14v36l-16 14h-26L86 60z"/><path d="M167 2l15 74h4l17-50 17 50h4l15-74"/></g><g stroke="url(#lgb)"><path d="M272 82V10h50M272 42h40"/><path d="M349 2v80"/><path d="M379 82V10h32l12 11v17l-12 11h-32M406 49l19 33"/><path d="M505 10h-51v64h51M454 42h42"/></g></g></svg><div class="lade-balken"><i id="laden-balken"></i></div><div id="laden-text">Lädt …</div></div>
-
-<script type="module" src="src/main.js?v=0.11.1"></script>
+<script type="module" src="src/main.js?v=0.1.0"></script>
 </body>
 </html>

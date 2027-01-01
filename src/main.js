@@ -1,516 +1,164 @@
-// Vowfire – Hauptprogramm: Renderer, Schleife (fester Takt 1/120 s), Spielablauf
+// Circus Below: Ablauf, Welt, Greifen, Jumpscare
 import * as THREE from 'three';
-import { E, laden as einstLaden, speichern, GRAD_PRO_ZAEHLUNG, wackelFaktor } from './einstellungen.js?v=0.11.1';
-import { ein, eingabeStarten, fangen, loslassen, bildEnde, frischLeeren } from './eingabe.js?v=0.11.1';
-import { Welt } from './welt.js?v=0.11.1';
-import { ROHBAU, STAND, KARTEN } from './karte.js?v=0.11.1';
-import { Spieler, SP } from './spieler.js?v=0.11.1';
-import { Waffe } from './waffe.js?v=0.11.1';
-import { Effekte } from './effekte.js?v=0.11.1';
-import { Ton } from './ton.js?v=0.11.1';
-import { gegnerBauen, GEGNER_TEILE, strahlNetz } from './gegner.js?v=0.11.1';
-import { HELDEN } from './held.js?v=0.11.1';
-import { Rebar } from './rebar.js?v=0.11.1';
-import { Hush } from './hush.js?v=0.11.1';
-import { Glare, trugMaterial } from './glare.js?v=0.11.1';
-import { Hud } from './hud.js?v=0.11.1';
-import { modelleLaden, klonen, botBauen, gewehrBauen, ruesten } from './modelle.js?v=0.11.1';
-import { Menue } from './menue.js?v=0.11.1';
-import * as konto from './konto.js?v=0.11.1';
-import { Auftrag } from './auftrag.js?v=0.11.1';
-import { Ansturm } from './ansturm.js?v=0.11.1';
-import * as rekorde from './rekorde.js?v=0.11.1';
-import { Leistung } from './leistung.js?v=0.11.1';
-import { LOOK } from './material.js?v=0.11.1';
-import { himmelBauen } from './himmel.js?v=0.11.1';
-import { SONNE } from './licht_werte.js?v=0.11.1';
-import { textur } from './laden.js?v=0.11.1';
-import { Touch } from './touch.js?v=0.11.1';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { BLICK, Proben, raumStoff, glattStoff, formStoff, neueProbe } from './stoff.js?v=0.1.0';
+import { datei, formLesen, gestalt } from './form.js?v=0.1.0';
+import { Raum } from './raum.js?v=0.1.0';
+import { Tuer, TUER } from './tuer.js?v=0.1.0';
+import { Spieler } from './spieler.js?v=0.1.0';
+import { Hand, Beine } from './koerper.js?v=0.1.0';
+import { Litze } from './litze.js?v=0.1.0';
+import { waehlen } from './jumpscares.js?v=0.1.0';
+import { ein, eingabeStarten, bildEnde, leeren, greifZeigen, mass } from './eingabe.js?v=0.1.0';
+import { E, speichern, wackel } from './einstellungen.js?v=0.1.0';
+import { Ton } from './ton.js?v=0.1.0';
 
-export const VERSION = 'v0.11.1';
-const TAKT = 1 / 120;
-const DEG = Math.PI / 180;
-const $ = (id) => document.getElementById(id);
-const PARAM = new URLSearchParams(location.search);
+const $ = (id) => document.getElementById(id), DEG = Math.PI / 180, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), klemm = (x, a, b) => Math.min(b, Math.max(a, x)), winkel = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const spiel = window.__cb = { zustand: 'laden', zeit: 0 }, ton = spiel.ton = new Ton();
+let renderer, szene, kamera, spieler, raum, tueren, hand, beine, litze, proben, dinge = [], lampe, scheine = [], ziel = null, griffTuer = null, nimmt = null, schreck = null, ruettel = 0, neigung = 0, schrittHub = 0, hinweisUhr = 0, hinweise = new Set(), knarrWeg = 0, tropfUhr = 4;
+const leinwand = $('leinwand'), menueBlick = { x: 11.2, y: 1.5, z: 16.4 };
 
-class Spiel {
-  constructor() {
-    this.version = VERSION; this.einst = E; this.zeit = 0; this.modus = 'menue'; this.pausiert = false; this.ende = false;
-    this.test = { botsAus: false, nurStehen: false, botsSchiessenNicht: false, unendlich: false, unverwundbar: false, zeitlupe: false, keinAbkling: false, ultiVoll: false, zonen: false };
-    this.statistik = { schuesse: 0, treffer: 0, kopf: 0, kills: 0, erlitten: 0 };
-    this.bots = []; this.boni = {}; this.ruck = 0; this.rundenZeit = 0; this.todUhr = 0;
-  }
-
-  async starten() {
-    einstLaden();
-    const canvas = $('leinwand');
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.CustomToneMapping; this.renderer.toneMappingExposure = 1.0;
-    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.autoClear = false;
-    this.szene = new THREE.Scene(); this.szene.background = new THREE.Color(0x2a2c30);
-    this.kamera = new THREE.PerspectiveCamera(70, 1, 0.03, 200); this.kamera.rotation.order = 'YXZ';
-    this.szene.add(this.kamera);
-    // Licht: nur die Sonne ist ein echtes Licht mit Schatten, alles andere ist vorberechnet (werkzeug/licht)
-    this.sonne = new THREE.DirectionalLight(0xffffff, 1); this.sonne.castShadow = true;
-    this.sonne.shadow.bias = -0.0005; this.sonne.shadow.normalBias = 0.035;
-    this.szene.add(this.sonne); this.szene.add(this.sonne.target);
-    const balken = (k) => { $('laden-balken').style.transform = `scaleX(${k})`; }; $('laden-text').textContent = 'Modelle laden …'; balken(0.1);
-    this.welt = new Welt(this.szene);
-    this.fxTex = {};
-    const alle = [...Object.values(KARTEN), STAND], himmelNamen = [...new Set(alle.map((k) => k.himmel || 'himmel'))];
-    const [himmel, spiegel] = await Promise.all([himmelBauen(himmelNamen), Promise.all(alle.map(async (k) => [k.licht.licht, await textur(`spiegel_${k.licht.licht}.webp`, { mip: false })])), modelleLaden(), textur('teilchen.webp', { kacheln: false }).then((t) => { this.fxTex.teilchen = t; }), textur('spuren.webp', { kacheln: false, srgb: false }).then((t) => { this.fxTex.spuren = t; }), this.welt.laden(alle, this.anisoStufe())]);
-    balken(0.55); this.himmel = himmel; this.szene.add(himmel);
-    const pm = new THREE.PMREMGenerator(this.renderer);
-    this.spiegel = {}; for (const [n, t] of spiegel) { t.mapping = THREE.EquirectangularReflectionMapping; this.spiegel[n] = pm.fromEquirectangular(t).texture; t.dispose(); }
-    pm.dispose(); this.szene.environment = this.spiegel.rohbau;
-    this.welt.aufAenderung = () => this.schattenNeu();
-    this.effekte = new Effekte(this.szene, this.welt, this.kamera, this.fxTex);
-    this.ton = new Ton(); this.ton.verdeckt = (p) => { const v = new THREE.Vector3(p.x, p.y + 0.4, p.z); return v.distanceToSquared(this.kamera.position) > 4 && !this.welt.sicht(this.kamera.position, v); };
-    this.effekte.aufHuelse = (p, n) => this.ton.spielen('huelse', { pos: p, laut: 0.5 / n, hall: 0.1, ref: 1.5 });
-    this.spieler = new Spieler(this.welt);
-    this.waffe = new Waffe(this);
-    this.waffe.szene.environment = this.spiegel.rohbau;
-    this.helden = { rebar: new Rebar(this), hush: new Hush(this), glare: new Glare(this) }; this.held = this.helden.rebar;
-    this.hud = new Hud(this); this.heldSetzen(E.held);
-    this.auftrag = new Auftrag(this); this.auftrag.aus(); this.ansturm = new Ansturm(this);
-    this.ein = ein; this.menue = new Menue(this);
-    this.leistung = new Leistung(this);
-    addEventListener('keydown', (e) => { if (e.code === 'Escape' && this.leistung.aktiv) this.leistung.abbrechen(); });
-    eingabeStarten(canvas);
-    ein.aufFang = (an) => this.fangGeaendert(an);
-    this.touch = new Touch(this);
-    // iOS meldet nach dem Drehen erst alte Maße: kurz danach noch einmal messen
-    const neu = () => { this.groesse(); clearTimeout(this.messUhr); this.messUhr = setTimeout(() => this.groesse(), 350); };
-    addEventListener('resize', neu); if (window.visualViewport) visualViewport.addEventListener('resize', neu); this.groesse();
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.pausiert = true; $('grafik-weg').classList.remove('aus'); });
-    $('grafik-weg').addEventListener('click', () => location.reload());
-    this.grafikAnwenden();
-    this.zonenHelfer = [];
-    // Shader vorwärmen (einmal alles zeichnen)
-    this.welt.bauen(ROHBAU); this.lichtFuer(ROHBAU);
-    $('laden-text').textContent = 'Töne vorbereiten …'; await this.ton.vorbereiten((k) => balken(0.6 + k * 0.2));
-    $('laden-text').textContent = 'Grafik vorbereiten …'; balken(0.85);
-    await new Promise((r) => setTimeout(r, 30));
-    this.vorwaermen(); balken(1);
-    $('version').textContent = 'VOWFIRE ' + VERSION;
-    $('laden').classList.add('aus');
-    window.__vw = this; this.ein = ein; this.festDt = 0; this.schritte = 0;
-    if (PARAM.has('leistungstest')) { $('menue').classList.add('aus'); this.leistung.start(); }
-    else if (PARAM.has('ohnefang')) { ein.gefangen = true; this.modusStart(['stand', 'kern', 'ansturm'].includes(PARAM.get('modus')) ? PARAM.get('modus') : 'raeumen', true); }
-    this.letzte = performance.now(); this.rest = 0;
-    requestAnimationFrame((t) => this.schleife(t));
-  }
-
-  // Alles, was im Spiel erst später auftaucht (Effekte, Werkzeuge, Bots, Beton, Ladung), einmal wirklich zeichnen,
-  // solange der Ladebildschirm davor liegt. Manche Grafiktreiber (Windows/D3D11) übersetzen Shader erst beim ersten
-  // Zeichnen; ohne Vorwärmen hängt dann der erste Schuss, die erste Sprengung usw. bis zu über einer Sekunde.
-  vorwaermen() {
-    const sz = this.szene, k = this.kamera, r = this.renderer, e = this.effekte;
-    const sp = ROHBAU.spieler.pos, y = this.welt.boden(sp[0], sp[1], 0.3, ROHBAU.decke - 1) + 1.6;
-    k.position.set(sp[0], y, sp[1]); k.rotation.set(0, ROHBAU.spieler.blick, 0); k.updateMatrixWorld();
-    const vor = new THREE.Vector3(0, 0, -1).applyQuaternion(k.quaternion), p = k.position.clone().addScaledVector(vor, 3);
-    // zusätzliche Dinge vor die Kamera
-    const extra = new THREE.Group();
-    const bot = botBauen(), gewehr = gewehrBauen(); bot.wurzel.position.copy(p).add(new THREE.Vector3(0, -1.6, 0)); extra.add(bot.wurzel, gewehr.netz); gewehr.netz.position.copy(p);
-    for (const [n, w] of GEGNER_TEILE) { const b = botBauen(), t = ruesten(b, n), g = gewehrBauen(undefined, w); b.wurzel.position.copy(bot.wurzel.position); g.netz.position.copy(p); extra.add(b.wurzel, g.netz); if (t.schild) { t.schild.position.copy(p); extra.add(t.schild); } }
-    extra.add(strahlNetz(p)); const trug = botBauen(), trugWaffe = gewehrBauen(); trug.netz.material = trugMaterial(); trug.wurzel.position.copy(bot.wurzel.position); trugWaffe.netz.position.copy(p); trugWaffe.netz.traverse((o) => { if (o.isMesh) o.material = trugMaterial(); }); extra.add(trug.wurzel, trugWaffe.netz);
-    for (const n of ['sprengladung', 'kartusche', 'daempfer', 'koeder', 'blende', 'schranke', 'kern']) { const m = klonen(n); m.position.copy(p); extra.add(m); }
-    const block = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), this.helden.rebar.betonMat); block.position.copy(p); block.castShadow = block.receiveShadow = true; extra.add(block);
-    const fleck = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.waffe.punkt.material); fleck.position.copy(p); extra.add(fleck); // derselbe Shader wie Bot-Schatten und Schilder
-    sz.add(extra);
-    // Effekte auslösen
-    const n = [-vor.x, -vor.y, -vor.z];
-    e.einschlag(p.clone(), n, 'beton', null); e.einschlag(p.clone(), n, 'metall', null);
-    e.spur(k.position.clone(), p.clone()); e.huelse(p.clone(), new THREE.Vector3(0, 1, 0)); e.explosion(p.clone(), new THREE.Vector3(...n)); e.ringStart(p.clone().add(new THREE.Vector3(0, -1.5, 0)), 3); this.waffe.muendungsfeuer(); this.waffe.schwarm.tick(0.001);
-    e.tick(0.001);
-    // Versteckte Dinge kurz sichtbar und ohne Sichtfeld-Prüfung
-    const vorher = [];
-    for (const welt of [sz, this.waffe.szene]) welt.traverse((o) => { vorher.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
-    r.compile(sz, k); r.compile(this.waffe.szene, this.waffe.kamera);
-    for (let i = 0; i < 2; i++) {
-      r.shadowMap.needsUpdate = true; r.clear(); r.render(sz, k); r.clearDepth(); r.render(this.waffe.szene, this.waffe.kamera);
-    }
-    r.getContext().finish();
-    for (const [o, v, f] of vorher) { o.visible = v; o.frustumCulled = f; }
-    sz.remove(extra); this.waechter = extra; // Materialien behalten: gibt man das letzte frei, wirft three.js den Shader weg und übersetzt ihn mitten im Spiel neu
-    e.leeren(); this.schattenNeu();
-  }
-
-  groesse() {
-    const c = this.renderer.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight; if (w === this.breite && h === this.hoehe && this.dichte === this.renderer.getPixelRatio()) return;
-    this.breite = w; this.hoehe = h; this.dichte = this.renderer.getPixelRatio();
-    this.renderer.setSize(w, h, false); this.staubMass();
-    this.kamera.aspect = w / h; this.waffe.kamera.aspect = w / h; this.waffe.kamera.updateProjectionMatrix();
-  }
-
-  staubMass() { for (const F of Object.values(this.welt.fertig)) for (const o of F.schoen || []) if (o.material.uniforms.uH) o.material.uniforms.uH.value = this.renderer.domElement.height; }
-
-  grafikAnwenden() {
-    const g = E.grafik, dpr = devicePixelRatio || 1;
-    // Handys haben kleine, sehr dichte Bildschirme: dort zählt Schärfe mehr. this.sparen: 1, bei Rucklern weniger (nicht gespeichert)
-    const stufen = ein.touch ? { leicht: 1.15, mittel: 1.6, hoch: 2.2 } : { leicht: 0.75, mittel: 1, hoch: 2 };
-    this.renderer.setPixelRatio(Math.min(dpr, stufen[g] || 1) * (this.sparen || 1));
-    this.sonne.shadow.radius = g === 'hoch' ? 3 : 2;
-    const groesse = g === 'hoch' ? 4096 : 2048;
-    this.welt.aniso(this.anisoStufe()); this.welt.schoenStufe(g);
-    if (this.sonne.shadow.mapSize.x !== groesse) { this.sonne.shadow.mapSize.set(groesse, groesse); if (this.sonne.shadow.map) { this.sonne.shadow.map.dispose(); this.sonne.shadow.map = null; } }
-    this.groesse();
-  }
-
-  anisoStufe() { return { leicht: 2, mittel: 4, hoch: 8 }[E.grafik] || 4; }
-
-  lichtFuer(karte) {
-    const L = karte.licht, W = SONNE[L.licht], r = new THREE.Vector3(...L.richtung).normalize(), zm = karte.mitteZ || 0;
-    this.sonne.color.setRGB(...W.farbe); this.sonne.intensity = W.staerke;
-    this.sonne.target.position.set(0, 3, zm); this.sonne.position.copy(this.sonne.target.position).addScaledVector(r, -45); this.sonne.updateMatrixWorld(); this.sonne.target.updateMatrixWorld();
-    // Schatten-Kamera genau um den Innenraum legen
-    const c = this.sonne.shadow.camera, blick = new THREE.Matrix4().lookAt(this.sonne.position, this.sonne.target.position, new THREE.Vector3(0, 1, 0)).setPosition(this.sonne.position).invert(), p = new THREE.Vector3(), kasten = new THREE.Box3();
-    for (let i = 0; i < 8; i++) kasten.expandByPoint(p.set((i & 1 ? 1 : -1) * (karte.groesse[0] / 2 + 0.6), i & 2 ? karte.decke + 0.4 : -1, zm + (i & 4 ? 1 : -1) * (karte.groesse[1] / 2 + 0.6)).applyMatrix4(blick));
-    c.left = kasten.min.x; c.right = kasten.max.x; c.bottom = kasten.min.y; c.top = kasten.max.y; c.near = Math.max(0.5, -kasten.max.z - 2); c.far = -kasten.min.z + 1; c.updateProjectionMatrix();
-    this.szene.environment = this.waffe.szene.environment = this.spiegel[L.licht]; this.himmel.visible = W.staerke > 0; this.himmel.waehlen(karte.himmel || 'himmel');
-    this.staubMass(); this.schattenNeu();
-  }
-
-  schattenNeu(bilder = 2) { this.schattenBilder = Math.max(this.schattenBilder || 0, bilder); }
-
-  // ---------- Abläufe ----------
-  modusStart(modus, ohneFang = false) {
-    this.ton.starten();
-    this.modus = modus; this.rundenNr = (this.rundenNr || 0) + 1; this.ende = false; this.pausiert = false;
-    const karte = modus === 'stand' ? STAND : modus === 'leistung' ? ROHBAU : KARTEN[E.karte] || ROHBAU;
-    const liste = modus === 'stand' ? karte.puppen.map((p) => ({ pos: p.pos, puppe: true, bahn: p.bahn, tempo: p.tempo })) : modus === 'kern' || modus === 'ansturm' ? [] : aufstellen(karte.bots);
-    this.auftrag.aus(); this.ansturm.aus(); this.feldNeu(karte, liste, ...karte.spieler.pos, karte.spieler.blick);
-    if (modus === 'raeumen') this.held.punkt();
-    this.statistik = { schuesse: 0, treffer: 0, kopf: 0, kills: 0, erlitten: 0 };
-    this.rundenZeit = 0; this.todUhr = 0; this.testBenutzt = false; this.gemeldet = false;
-    $('tod').classList.add('aus'); $('ende').classList.add('aus');
-    this.menue.alleZu(); $('hud').classList.remove('aus'); this.ton.raum(true);
-    ein.aktiv = true; document.body.classList.add('im-spiel');
-    if (modus === 'kern') this.auftrag.start(karte); else if (modus === 'ansturm') this.ansturm.start(karte); else this.zonenAufbauen();
-    if (!ohneFang) { this.vollbild(); fangen(); this.touch.drehen(); }
-  }
-
-  // Karte, Bots und Spieler für eine frische Runde
-  feldNeu(karte, bots, x, z, blick) {
-    this.rundenNr++; this.welt.bauen(karte); this.lichtFuer(karte); this.effekte.leeren(); this.hud.leeren();
-    for (const b of this.bots) b.entfernen(); this.bots = bots.map((b) => gegnerBauen(this, b));
-    this.spieler.setzen(x, z, blick); for (const h of Object.values(this.helden)) h.neu(); this.heldSetzen(this.modus === 'leistung' ? 'rebar' : E.held); this.waffe.neu();
-  }
-
-  endeZeigen() { loslassen(); this.menue.zeigen('ende'); }
-
-  heldSetzen(id) {
-    if (!HELDEN[id]) id = 'rebar'; this.held = this.helden[id]; const a = HELDEN[id].waffenAkzent; this.waffe.akzent.value.set(...(a || [0, 0, 0]), a ? 1 : 0); this.hud.heldZeigen(id);
-  }
-
-  // Android kann aus dem Tab heraus Vollbild und Querformat, das iPhone nur als App vom Home-Bildschirm
-  vollbild() {
-    const d = document.documentElement; if (!ein.touch || document.fullscreenElement || !d.requestFullscreen) return;
-    try { const p = d.requestFullscreen({ navigationUI: 'hide' }); p && p.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {}); } catch (_) { /* geht nicht */ }
-  }
-
-  zumMenue() {
-    document.body.classList.remove('im-spiel', 'stille'); this.ton.stille(false);
-    if (this.leistung.aktiv) this.leistung.aufraeumen();
-    this.auftrag.aus(); this.ansturm.aus(); this.modus = 'menue'; ein.aktiv = false; loslassen(); this.ton.raum(false);
-    $('hud').classList.add('aus'); $('tod').classList.add('aus');
-    this.menue.zeigen('menue');
-  }
-
-  fangGeaendert(an) {
-    if (this.modus === 'menue' || this.modus === 'leistung' || this.ende) return;
-    if (!an) {
-      if (!this.menue.offen('einstellungen')) { this.pausiert = true; this.menue.zeigen('pause'); }
-    } else { this.pausiert = false; this.menue.alleZu(); $('fang-hinweis').classList.add('aus'); }
-  }
-
-  weiter() {
-    this.menue.alleZu();
-    fangen().then(() => { if (!ein.gefangen) $('fang-hinweis').classList.remove('aus'); });
-    setTimeout(() => { if (!ein.gefangen && this.modus !== 'menue') $('fang-hinweis').classList.remove('aus'); }, 400);
-  }
-
-  spielerTot() {
-    if (this.modus === 'ansturm') { this.ton.spielen('bruch', { laut: 0.6 }); $('tod-text').textContent = 'Auswertung in'; this.ansturm.spielerTot(); return; }
-    if (this.modus === 'kern') { this.ton.spielen('bruch', { laut: 0.6 }); $('tod-text').textContent = 'Nächste Runde in'; this.auftrag.spielerTot(); return; }
-    $('tod-text').textContent = 'Neustart in';
-    this.rundeMelden(false);
-    this.todUhr = 3; $('tod').classList.remove('aus');
-    this.ton.spielen('bruch', { laut: 0.6 });
-  }
-
-  rundeEnde() {
-    this.ende = true; ein.aktiv = false;
-    const s = this.statistik, t = this.rundenZeit;
-    $('ende-titel').textContent = 'GERÄUMT'; $('ende-neu').textContent = 'Neue Runde';
-    const quote = s.schuesse ? Math.round(s.treffer / s.schuesse * 100) : 0;
-    const kq = s.treffer ? Math.round(s.kopf / s.treffer * 100) : 0;
-    $('ende-werte').innerHTML = `<span>Zeit</span><span>${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}</span>
-      <span>Trefferquote</span><span>${quote} %</span><span>Kopfschuss-Anteil</span><span>${kq} %</span>
-      <span>Erlittener Schaden</span><span>${Math.round(s.erlitten)}</span><span>Schwierigkeit</span><span>${{ leicht: 'Leicht', mittel: 'Mittel', schwer: 'Schwer' }[E.schwierigkeit]}</span>`;
-    if (!this.testBenutzt && rekorde.melden('raeumen', E, { zeit: t }, (a, b) => a.zeit < b.zeit)) $('ende-werte').innerHTML += '<span>Neue Bestzeit</span><span>auf diesem Gerät</span>';
-    loslassen(); this.menue.zeigen('ende');
-    const k = $('ende-konto');
-    k.textContent = konto.angemeldet() ? (this.testBenutzt ? 'Mit Testtafel gespielt · nicht gespeichert' : 'Wird gespeichert …') : 'Als Gast gespielt · Konto im Hauptmenü';
-    this.rundeMelden(true).then((r) => {
-      if (!konto.angemeldet() || this.testBenutzt) return;
-      k.textContent = r ? (r.bestzeit ? 'Gespeichert · neue Bestzeit!' : 'Gespeichert') : 'Noch nicht gespeichert · wird später nachgeholt';
-    });
-  }
-
-  // Runde ans Konto melden (nur Räumen, nur angemeldet, nicht mit Testtafel)
-  async rundeMelden(sieg) {
-    if (this.modus !== 'raeumen' || this.gemeldet || this.testBenutzt || !konto.angemeldet()) return null;
-    this.gemeldet = true;
-    const s = this.statistik;
-    try {
-      return await konto.rundeMelden({ sieg, schwierigkeit: E.schwierigkeit, dauer: Math.round(this.rundenZeit * 100) / 100, kills: s.kills,
-        kopf: s.kopf, schuesse: s.schuesse, treffer: s.treffer, erlitten: Math.round(s.erlitten) });
-    } catch (e) { console.warn(e); return null; }
-  }
-
-  // ---------- Hilfen für Module ----------
-  augePos() {
-    const s = this.spieler; return this._auge || (this._auge = new THREE.Vector3()), this._auge.set(s.pos.x, s.pos.y + s.augeHoehe, s.pos.z);
-  }
-  blickRichtung() {
-    const g = this.spieler.gier + this.waffe.kick.gier, n = this.spieler.nick + this.waffe.kick.nick;
-    return new THREE.Vector3(-Math.sin(g) * Math.cos(n), Math.sin(n), -Math.cos(g) * Math.cos(n));
-  }
-  faehigkeitAktiv() { return this.held ? this.held.aktiv() || this.spieler.gesperrt === 'arbeit' : false; }
-  kameraRuck(s) { this.ruck = Math.min(0.08, this.ruck + s * wackelFaktor()); }
-  geraeusch(pos, radius, art, koeder) { if (!koeder && this.held.schluckt(pos)) return; for (const b of this.bots) b.hoeren(pos, radius, art, koeder); }
-
-  schussAuswerten(o, dir, w, von, ohne = null, anteil = 1) {
-    const welt = this.welt.strahl(o, dir, 200);
-    const durch = this.held.durchWand(); let maxT = welt && !durch ? welt.t : 200, ziel = null;
-    for (const b of this.bots) { if (b === ohne) continue; const h = b.strahl(o, dir, maxT); if (h && h.t < maxT) { maxT = h.t; ziel = h; } }
-    if (!ziel && welt) maxT = welt.t; const wand = ziel && welt && welt.t < maxT; // Brennglas: Treffer hinter einer Wand
-    const punkt = o.clone().addScaledVector(dir, maxT);
-    const mund = this.waffe.muendungWelt();
-    if (!ohne) { if (durch) this.effekte.spur(mund, punkt, 0.045, [1.8, 1.2, 4.5]); else this.effekte.spur(mund, punkt); if (wand) this.effekte.einschlag(o.clone().addScaledVector(dir, welt.t), welt.normale, welt.c.stoff, welt.c); }
-    if (ziel) {
-      const b = ziel.ziel, dist = maxT;
-      let schaden = w.schaden[ziel.zone] || w.schaden.rumpf; if (dist > w.abfallAb) schaden *= 1 - w.abfall;
-      schaden *= (wand ? durch : 1) * anteil * (this.boni.letzte && this.waffe.mag === 0 ? this.boni.letzte : 1);
-      if (ziel.zone === 'schild') { b.schildTreffer(schaden * (this.boni.durch ? 2 : 1), dir, punkt); this.hud.treffer('platte'); return; }
-      const mal = b.faktor(ziel.zone, dir); schaden *= mal;
-      if (!ohne) { this.statistik.treffer++; if (ziel.zone === 'kopf') this.statistik.kopf++; }
-      const tot = b.treffer(schaden, ziel.zone, dir, punkt, true);
-      this.trefferMelden(mal < 1 ? 'platte' : ziel.zone, tot, schaden, punkt, b);
-      if (this.boni.durch && !ohne) this.schussAuswerten(punkt.clone().addScaledVector(dir, 0.05), dir, w, von, b, anteil * 0.7);
-    } else if (welt) {
-      this.effekte.einschlag(punkt, welt.normale, welt.c.stoff, welt.c);
-      this.ton.spielen(welt.c.stoff === 'metall' ? 'einschlagMetall' : welt.c.stoff === 'holz' ? 'einschlagHolz' : 'einschlagBeton', { pos: punkt, laut: 0.6, ref: 2, hall: 0.2 });
-      if (welt.c.hp !== undefined) welt.c.hp -= w.schaden.rumpf;
-    }
-  }
-
-  trefferMelden(zone, tot, schaden, pos, bot) {
-    this.hud.treffer(tot ? 'kill' : zone);
-    this.hud.zahl(schaden, zone === 'kopf' || zone === 'akku', pos, bot);
-    if (zone === 'kopf' || zone === 'akku') this.ton.spielen('kopf', { laut: 0.8, streu: 0.02, tonhoehe: zone === 'akku' ? 0.8 : 1 }); else if (zone === 'platte') this.ton.spielen('schildTreffer', { laut: 0.5 }); else this.ton.spielen('trefferBot', { laut: 0.7 });
-    if (tot) {
-      setTimeout(() => this.ton.spielen('kill', { laut: 0.75, streu: 0 }), 40);
-      if (bot.puppe) { setTimeout(() => { if (this.bots.includes(bot)) bot.zuruecksetzen(); }, 2600); return; }
-      this.statistik.kills++; this.held.punkt();
-      if (this.ansturm.an) { this.ansturm.kill(bot, zone); return; }
-      this.hud.meldung((zone === 'kopf' ? 'Kopfschuss · ' : '') + bot.T.name + ' ausgeschaltet');
-      if (this.modus === 'raeumen' && this.bots.every((b) => b.tot)) { const nr = this.rundenNr; setTimeout(() => { if (this.rundenNr === nr && this.modus === 'raeumen' && !this.spieler.tot && !this.ende) this.rundeEnde(); }, 1400); }
-    }
-  }
-
-  // o: ton, laut, abfall(m) -> Anteil, stumm = weitere Kugel desselben Schusses, spur = [Breite, Farbe], kopfMal
-  botSchuss(bot, mund, dir, schaden, o = {}) {
-    const welt = this.welt.strahl(mund, dir, 120);
-    let maxT = welt ? welt.t : 120, zone = null;
-    const s = this.spieler;
-    if (!s.tot) {
-      const tk = kugel(mund, dir, this.augePos(), 0.2);
-      if (tk >= 0 && tk < maxT) { maxT = tk; zone = 'kopf'; }
-      const hoehe = SP.hoehe + (SP.hoeheGeduckt - SP.hoehe) * s.duck;
-      const tr = kapsel(mund, dir, new THREE.Vector3(s.pos.x, s.pos.y + 0.35, s.pos.z), new THREE.Vector3(s.pos.x, s.pos.y + hoehe - 0.5, s.pos.z), 0.33);
-      if (tr >= 0 && tr < maxT) { maxT = tr; zone = 'rumpf'; }
-    }
-    const punkt = mund.clone().addScaledVector(dir, maxT);
-    if (o.abfall) schaden *= o.abfall(maxT);
-    this.effekte.spur(mund, punkt, ...(o.spur || [0.03, [4, 1.7, 0.6]])); if (!o.stumm) this.effekte.muendungsfeuer(mund, dir);
-    if (!o.stumm && mund.distanceTo(this.spieler.pos) < 25) this.effekte.licht(mund, 0xffb066, 1.5, 3.5, 0.05);
-    const dist = mund.distanceTo(this.spieler.pos);
-    if (!o.stumm) this.ton.spielen(o.ton || 'schussBot', { pos: mund, laut: o.laut || 0.85, ref: 4, tief: dist > 8 ? Math.max(900, 9000 * 8 / dist) : undefined, hall: 0.7 });
-    // knapp vorbei: Knall und Zischen am Ohr, damit man merkt, dass man beschossen wird
-    if (!zone && !s.tot && !o.stumm) {
-      const a = this.augePos(), t = (a.x - mund.x) * dir.x + (a.y - mund.y) * dir.y + (a.z - mund.z) * dir.z;
-      if (t > 1 && t < maxT) {
-        const n = mund.clone().addScaledVector(dir, t), d = n.distanceTo(a);
-        if (d < 1.8) { this.ton.spielen('vorbei', { pos: n, laut: 0.8 * (1 - d / 2.2), ref: 1, hall: 0.05 }); this.kameraRuck(0.004); }
-      }
-    }
-    if (zone) s.treffer(zone === 'kopf' ? schaden * (o.kopfMal || 1.8) : schaden, bot.pos, this);
-    else if (welt) {
-      if (dist < 45) this.effekte.einschlag(punkt, welt.normale, welt.c.stoff, welt.c);
-      if (!o.stumm && punkt.distanceTo(this.spieler.pos) < 12) this.ton.spielen(welt.c.stoff === 'metall' ? 'einschlagMetall' : welt.c.stoff === 'holz' ? 'einschlagHolz' : 'einschlagBeton', { pos: punkt, laut: 0.5, hall: 0.15 });
-      if (welt.c.hp !== undefined) welt.c.hp -= 30;
-    }
-  }
-
-  // ---------- Testtafel: Trefferzonen sichtbar ----------
-  zonenAufbauen() {
-    for (const h of this.zonenHelfer) this.szene.remove(h);
-    this.zonenHelfer = [];
-    const mat = new THREE.MeshBasicMaterial({ color: 0x33ff88, wireframe: true, depthTest: false, transparent: true, opacity: 0.6 });
-    for (const b of this.bots) {
-      const k = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), mat);
-      const r = new THREE.Mesh(new THREE.CapsuleGeometry(0.27, 0.43, 4, 8), mat);
-      const l = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.38, 4, 6), mat);
-      const rr = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.38, 4, 6), mat);
-      const ul = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.4, 4, 6), mat), ur = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.4, 4, 6), mat);
-      const g = [k, r, l, rr, ul, ur]; g.forEach((m) => { m.visible = false; m.renderOrder = 30; this.szene.add(m); this.zonenHelfer.push(m); });
-      b.helfer = g;
-    }
-  }
-  zonenBild() {
-    for (const b of this.bots) {
-      if (!b.helfer) continue; const an = this.test.zonen && !b.tot;
-      b.helfer.forEach((m) => { m.visible = an; });
-      if (!an) continue;
-      const z = b.zonen();
-      b.helfer[0].position.copy(z.kopf);
-      for (const [m, a, c] of [[b.helfer[1], z.r0, z.r1], [b.helfer[2], z.bl0, z.bl1], [b.helfer[3], z.br0, z.br1], [b.helfer[4], z.kl0, z.kl1], [b.helfer[5], z.kr0, z.kr1]]) {
-        m.position.copy(a).add(c).multiplyScalar(0.5); m.lookAt(c); m.rotateX(Math.PI / 2);
-      }
-    }
-  }
-
-  // ---------- Schleife ----------
-  schleife(jetzt) {
-    requestAnimationFrame((t) => this.schleife(t));
-    const echtMs = jetzt - this.letzte, jsStart = performance.now();
-    let dt = Math.min(0.1, Math.max(0, jetzt - this.letzte) / 1000); this.letzte = jetzt; // nie rückwärts: der Bild-Zeitstempel kann nach langem Laden älter sein als this.letzte
-    if (this.festDt) dt = this.festDt;
-    this.fpsZaehlen(jetzt);
-    const spielt = this.modus !== 'menue' && !this.pausiert && !this.ende;
-    let ticks = 0;
-    if (spielt) {
-      // Maus dreht sofort, ohne Glättung
-      const sp = this.spieler;
-      const k = GRAD_PRO_ZAEHLUNG * E.empfindlichkeit * DEG * (this.waffe.zielen > 0.5 ? E.zielEmpfindlichkeit * this.waffe.w.zielenFov : 1);
-      if (!sp.tot) { sp.gier -= ein.dx * k; sp.nick = THREE.MathUtils.clamp(sp.nick - ein.dy * k, -89 * DEG, 89 * DEG); }
-      if (ein.touch) this.touch.bild(dt);
-      const tdt = this.test.zeitlupe ? TAKT * 0.25 : TAKT;
-      if (this.festDt && this.schritte > 0) { this.schritte--; this.rest += dt; }
-      else if (!this.festDt) this.rest += dt;
-      while (this.rest >= TAKT && ticks < 24) { this.rest -= TAKT; this.tick(tdt); ticks++; if (ticks === 1) frischLeeren(); }
-    }
-    this.bild(dt, ticks);
-    bildEnde(ticks > 0 || !spielt);
-    if (this.leistung.aktiv) this.leistung.messen(echtMs, performance.now() - jsStart);
-  }
-
-  fpsZaehlen(jetzt) {
-    this.fpsBilder = (this.fpsBilder || 0) + 1;
-    if (!this.fpsStart) this.fpsStart = jetzt;
-    if (jetzt - this.fpsStart >= 500) {
-      const fps = this.fpsBilder * 1000 / (jetzt - this.fpsStart); this.fpsBilder = 0; this.fpsStart = jetzt;
-      // Automatik: in den ersten Sekunden einer Runde zu wenig Bilder -> eine Grafikstufe runter (einmal je Sitzung)
-      if (this.modus !== 'menue' && !this.pausiert && !this.ende && !this.autoGrafikFertig && this.rundenZeit > 1.5) {
-        (this.fpsProben ||= []).push(fps);
-        if (this.fpsProben.length >= 6) {
-          const schnitt = this.fpsProben.reduce((a, b) => a + b, 0) / this.fpsProben.length; this.autoGrafikFertig = true;
-          const sparmodus = ein.touch && schnitt > 27 && schnitt < 31.5; // iPhone im Stromsparmodus zeigt fest 30 Bilder, weniger Grafik hilft da nicht
-          if (sparmodus) this.hud.meldung('30 B/s: Stromsparmodus am Handy aus?');
-          else if (ein.touch && schnitt < 52 && (this.sparen || 1) > 0.75) { this.sparen = (this.sparen || 1) - 0.18; this.fpsProben = null; this.autoGrafikFertig = false; this.grafikAnwenden(); }
-          else if (schnitt < 55 && E.grafik !== 'leicht') { E.grafik = E.grafik === 'hoch' ? 'mittel' : 'leicht'; speichern(); this.grafikAnwenden(); this.hud.meldung(`Grafik automatisch auf ${E.grafik === 'leicht' ? 'Leicht' : 'Mittel'} gestellt (${Math.round(schnitt)} B/s)`); }
-        }
-      }
-      const el = $('fps'); el.classList.toggle('aus', !E.fpsZeigen || this.modus === 'menue');
-      if (E.fpsZeigen) el.textContent = Math.round(fps) + ' B/s';
-    }
-  }
-
-  tick(dt) {
-    this.zeit += dt;
-    const s = this.spieler;
-    if (s.tot && this.modus === 'kern') { $('tod-zeit').textContent = Math.max(0, Math.ceil(this.auftrag.t)); this.auftrag.tick(dt); for (const b of this.bots) b.tick(dt); return; }
-    if (this.modus === 'ansturm') { if (!this.testBenutzt) this.testBenutzt = Object.values(this.test).some(Boolean); if (s.tot) { $('tod-zeit').textContent = Math.max(0, Math.ceil(this.ansturm.t)); this.ansturm.tick(dt); for (const b of this.bots) b.tick(dt); return; } }
-    if (s.tot) {
-      this.todUhr -= dt; $('tod-zeit').textContent = Math.max(0, Math.ceil(this.todUhr));
-      if (this.todUhr <= 0) this.modusStart(this.modus, true);
-      return;
-    }
-    if (this.modus === 'raeumen') { this.rundenZeit += dt; if (!this.testBenutzt) this.testBenutzt = Object.values(this.test).some(Boolean); }
-    if (this.modus === 'leistung' && this.leistung.aktiv) this.leistung.tick(dt); else s.tick(dt, this);
-    if (!this.leistung.aktiv && this.modus === 'leistung') return;
-    this.waffe.tick(dt, s);
-    this.held.tick(dt);
-    if (this.auftrag.an && this.auftrag.phase === 'vor') { this.auftrag.tick(dt); return; }
-    for (const b of this.bots) b.tick(dt);
-    if (this.auftrag.an) this.auftrag.tick(dt); if (this.ansturm.an) this.ansturm.tick(dt);
-  }
-
-  bild(dt, ticks) {
-    const s = this.spieler, k = this.kamera;
-    const alpha = this.rest / TAKT;
-    if (this.modus !== 'menue') {
-      const p = (this._p ||= new THREE.Vector3()).lerpVectors(s.vorher, s.pos, Math.min(1, alpha));
-      s.stufenVersatz *= Math.exp(-dt * 14);
-      k.position.set(p.x, p.y + s.augeHoehe + s.stufenVersatz, p.z);
-      this.ruck *= Math.exp(-dt * 9);
-      const r = this.ruck, wf = wackelFaktor();
-      if (s.landung) { this.nickV = (this.nickV || 0) - s.landung * 1.5 * wf; s.landung = 0; }
-      { const h = Math.min(dt, 1 / 30); this.nickV = (this.nickV || 0) + (-190 * (this.nickX || 0) - 22 * (this.nickV || 0)) * h; this.nickX = (this.nickX || 0) + this.nickV * h; }
-      const neig = -this.waffe.seitNeig * 0.008 * wf;
-      k.position.y += this.nickX * 0.9;
-      k.rotation.set(s.nick + this.waffe.kick.nick + this.nickX * 0.25 + (Math.random() - 0.5) * r, s.gier + this.waffe.kick.gier + (Math.random() - 0.5) * r, neig + (Math.random() - 0.5) * r * 0.5);
-      // Sichtfeld (horizontal -> vertikal), beim Zielen enger
-      const h = E.sichtfeld * DEG * (1 - (1 - this.waffe.w.zielenFov) * this.waffe.zielen);
-      k.fov = 2 * Math.atan(Math.tan(h / 2) / k.aspect) / DEG; k.updateProjectionMatrix();
-      if (!this.pausiert && !this.ende) {
-        this.effekte.tick(dt * (this.test.zeitlupe ? 0.25 : 1));
-        this.waffe.bild(dt, s, ein.dx + ein.tx / GRAD_PRO_ZAEHLUNG, ein.dy + ein.ty / GRAD_PRO_ZAEHLUNG);
-        for (const b of this.bots) b.bild(dt);
-        this.welt.zeit.value += dt;
-        this.held.bild(dt);
-        this.hud.bild(dt);
-        if (this.auftrag.an) this.auftrag.bild(dt); if (this.ansturm.an) this.ansturm.bild(dt);
-        this.zonenBild();
-      }
-      const vor = (this._vor ||= new THREE.Vector3()).set(0, 0, -1).applyQuaternion(k.quaternion);
-      this.ton.hoerer(k.position, vor);
-      k.updateMatrixWorld(); this.waffe.licht(dt, k);
-    }
-    k.updateMatrixWorld();
-    const r = this.renderer;
-    if (this.schattenBilder > 0) { r.shadowMap.needsUpdate = true; this.schattenBilder--; }
-    if (this.leistung.aktiv) r.info.reset();
-    r.clear();
-    if (this.modus !== 'menue') {
-      r.render(this.szene, k);
-      r.clearDepth();
-      if (!s.tot) r.render(this.waffe.szene, this.waffe.kamera);
-    }
-  }
+async function bauen() {
+  renderer = spiel.renderer = new THREE.WebGLRenderer({ canvas: leinwand, antialias: true, powerPreference: 'high-performance' }); renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 2.3; renderer.info.autoReset = true;
+  szene = spiel.szene = new THREE.Scene(); szene.background = new THREE.Color(0x020203); kamera = spiel.kamera = new THREE.PerspectiveCamera(60, 2, .03, 60); kamera.rotation.order = 'YXZ'; szene.add(kamera); lampe = new THREE.PointLight(0xfff0dd, .4, 5, 1.6); lampe.position.set(.05, .06, .05); kamera.add(lampe);
+  const fort = (() => { let n = 0; return (p) => p.then((x) => { $('ladebalken').style.transform = `scaleX(${++n / 11})`; return x; }); })(), form = (n) => fort(datei(n + '.form', 'arrayBuffer')).then(formLesen);
+  const [plan, licht, pb, welt, lichtBild, fHand, fBeine, fLitze, fGriff, fSchl, fSich, fLat] = await Promise.all([fort(datei('plan.json', 'json')), fort(datei('licht.json', 'json')), fort(datei('proben.bin', 'arrayBuffer')), fort(datei('welt.glb', 'arrayBuffer')), fort(datei('licht.webp', 'blob')), ...['hand', 'beine', 'litze', 'griff', 'schluessel', 'sicherung', 'laterne'].map(form)]);
+  spiel.plan = plan; proben = new Proben(new Float32Array(pb), licht);
+  const img = new Image(); img.src = URL.createObjectURL(lichtBild); await img.decode(); const lm = new THREE.Texture(img); lm.channel = 1; lm.colorSpace = THREE.SRGBColorSpace; lm.flipY = false; lm.generateMipmaps = false; lm.minFilter = THREE.LinearFilter; lm.needsUpdate = true;
+  const grau = { boden: raumStoff(0x8a8a8a, lm, licht.max), wand: raumStoff(0x9d9d9d, lm, licht.max), decke: raumStoff(0x8f8f8f, lm, licht.max), rahmen: raumStoff(0x6a6a6a, lm, licht.max, { roughness: .6 }), schirm: raumStoff(0x3c3c3c, lm, licht.max, { side: THREE.DoubleSide }), rohr: raumStoff(0x555555, lm, licht.max) };
+  const glb = await new GLTFLoader().parseAsync(welt, ''); glb.scene.traverse((o) => { if (!o.isMesh) return; const [r, s] = o.material.name.split('|'); if (s === 'lampe') { const l = plan.lampen.find((q) => q.raum === r); o.material = new THREE.MeshBasicMaterial({ color: new THREE.Color(...l.farbe).multiplyScalar(5) }); } else o.material = grau[s]; }); szene.add(glb.scene);
+  const sc = document.createElement('canvas'); sc.width = sc.height = 64; const x2 = sc.getContext('2d'), gr = x2.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(.18, 'rgba(255,255,255,.17)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x2.fillStyle = gr; x2.fillRect(0, 0, 64, 64); const st = new THREE.CanvasTexture(sc);
+  plan.lampen.forEach((l, i) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: st, color: new THREE.Color(...l.farbe), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: .55 })); m.position.set(...licht.lampen[i]); m.scale.setScalar(l.watt > 100 ? 1.5 : .9); szene.add(m); scheine.push(m); });
+  raum = spiel.raum = new Raum(plan); tueren = spiel.tueren = plan.durchgaenge.filter((d) => d.art === 'tuer').map((d) => tuerBauen(new Tuer(d), fGriff));
+  spieler = spiel.spieler = new Spieler(raum, tueren); hand = spiel.hand = new Hand(fHand, kamera); beine = spiel.beine = new Beine(fBeine); szene.add(beine.gruppe); litze = spiel.litze = new Litze(fLitze); szene.add(litze.gruppe); litze.beiTon = (n) => { ton.spielen(n, { ort: litze.gruppe.position, laut: .9 }); if (Math.random() < .7) ton.spielen('schelle', { ort: litze.gruppe.position, laut: .5 }); };
+  const formen = { schluessel: fSchl, sicherung: fSich, laterne: fLat }; for (const d of plan.dinge) { const p = neueProbe(), g = gestalt(formen[d.art], formStoff(p)).netz, box = new THREE.Box3().setFromBufferAttribute(g.geometry.attributes.position), o = { art: d.art, netz: g, probe: p, vy: 0, unten: -box.min.y, mitte: box.getCenter(V()).y, start: d, fest: true }; g.position.set(d.x, d.y + o.unten, d.z); g.rotation.y = d.gier; szene.add(g); dinge.push(o); }
+  spiel.dinge = dinge; litzeStellen(); groesse(); spieler.setzen(plan.start);
+  // alles einmal zeichnen lassen, damit der erste Blick nicht hängt
+  const alt = []; szene.traverse((o) => { if (o.frustumCulled) { alt.push(o); o.frustumCulled = false; } }); bild(1 / 60); alt.forEach((o) => { o.frustumCulled = true; });
 }
 
-// Räumen: je nach Schwierigkeit stehen besondere Gegner zwischen den Soldaten, jedes Mal woanders
-function aufstellen(bots) {
-  const m = (l) => l.map((t) => [Math.random(), t]).sort((a, b) => a[0] - b[0]).map((q) => q[1]), T = m(['ramme', 'schott', 'nadel']).slice(0, { leicht: 1, mittel: 1, schwer: 2 }[E.schwierigkeit] || 0), wo = m(bots.map((_, i) => i));
-  return bots.map((b, i) => ({ ...b, typ: T[wo.indexOf(i)] || 'soldat' }));
+function tuerBauen(t, fGriff) {
+  const g = new THREE.Group(), p = neueProbe(), b = t.breite, d = TUER.dicke, h = t.hoehe - .02, stoff = glattStoff(p, 0x6f6f6f, .75), teil = (w, hh, dd, x, y, z = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, dd), stoff); m.position.set(x, y, z); g.add(m); };
+  // Rahmen mit zwei zurückgesetzten Füllungen, lokal: Band im Ursprung, Kante bei +x
+  teil(.13, h, d, .065 + .005, h / 2 + .01); teil(.13, h, d, b - .065, h / 2 + .01); for (const [y, q] of [[.12, .22], [1.0, .16], [h - .07, .14]]) teil(b - .27, q, d, b / 2 + .0025, y + .01); teil(b - .27, h - .1, d * .45, b / 2 + .0025, h / 2 + .01);
+  t.drueck = [1, -1].map((s) => { const n = gestalt(fGriff, formStoff(p)).netz, r = new THREE.Group(); n.frustumCulled = false; r.add(n); r.position.set(b - .075, 1.12, s * d / 2); if (s < 0) { n.scale.z = -1; n.material.side = THREE.DoubleSide; } g.add(r); return r; });
+  g.position.set(t.hx, 0, t.hz); t.gruppe = g; t.probe = p; szene.add(g); return t;
 }
-function kugel(o, d, c, rad) {
-  const ox = o.x - c.x, oy = o.y - c.y, oz = o.z - c.z, b = ox * d.x + oy * d.y + oz * d.z, cc = ox * ox + oy * oy + oz * oz - rad * rad, h = b * b - cc;
-  if (h < 0) return -1; const t = -b - Math.sqrt(h); return t >= 0 ? t : -1;
+function litzeStellen() { const l = spiel.plan.litze; litze.gruppe.position.set(l.x, 0, l.z); litze.gruppe.rotation.set(0, l.gier, 0); litze.regung = null; litze.naechste = 6; }
+
+// ---------- Greifen ----------
+const RICHT = V();
+function zielSuchen() {
+  const a = kamera.getWorldPosition(V()), r = kamera.getWorldDirection(RICHT); let best = null, bd = 9;
+  for (const d of dinge) { if (d.inHand) continue; const p = d.netz.position.clone(); p.y += d.mitte; const v = p.clone().sub(a), t = v.dot(r); if (t < .1 || t > 2.15) continue; const ab = v.addScaledVector(r, -t).length(); if (ab < .11 + .045 * t && t < bd && raum.frei(a.x, a.z, p.x, p.z)) { best = { art: 'ding', ding: d }; bd = t; } }
+  if (best) return best;
+  for (const t of tueren) {
+    const [nx, nz] = t.normale(), [ux, uz] = t.richtung(), nenn = r.x * nx + r.z * nz, h = (t.hx - a.x) * nx + (t.hz - a.z) * nz; let w, q, y; if (Math.abs(nenn) > .05) { w = h / nenn; q = (a.x + r.x * w - t.hx) * ux + (a.z + r.z * w - t.hz) * uz; y = a.y + r.y * w; if (w < 0) continue; }
+    if (w === undefined || q < -.05 || q > t.breite + .12 || y < .1 || y > t.hoehe) { // schmale Kante: Klinke selbst anvisiert?
+      const [gx, gz] = t.punkt(t.breite - .1), v = V(gx - a.x, 1.12 - a.y, gz - a.z), l = v.length(); if (l > 1.5 || v.normalize().angleTo(r) > .16) continue; w = l; q = t.breite - .1; }
+    const [gx, gz] = t.punkt(t.breite - .12), weit = Math.hypot(gx - a.x, gz - a.z); if (w < bd && w < 1.75 && weit < 1.6 && (raum.frei(a.x, a.z, gx, gz) || Math.abs(t.winkel) < .4)) { best = { art: 'tuer', tuer: t, r: klemm(q, .45, t.breite) }; bd = w; }
+  }
+  return best;
 }
-function kapsel(o, d, a, b, r) {
-  // senkrechte Kapsel: Abstand Strahl-Strecke
-  const ba = new THREE.Vector3().subVectors(b, a), oa = new THREE.Vector3().subVectors(o, a);
-  const baba = ba.dot(ba), bard = ba.dot(d), baoa = ba.dot(oa), rdoa = d.dot(oa), oaoa = oa.dot(oa);
-  const A = baba - bard * bard, B = baba * rdoa - baoa * bard, C = baba * oaoa - baoa * baoa - r * r * baba, h = B * B - A * C;
-  if (h >= 0 && A > 1e-9) { const t = (-B - Math.sqrt(h)) / A, y = baoa + t * bard; if (y > 0 && y < baba && t >= 0) return t; }
-  const t1 = kugel(o, d, a, r), t2 = kugel(o, d, b, r); if (t1 < 0) return t2; if (t2 < 0) return t1; return Math.min(t1, t2);
+function handAnTuer(t) { // Hand liegt auf der Klinke, auf der Seite des Spielers
+  const s = t.abstand(spieler.x, spieler.z).seite, [nx, nz] = t.normale(), [ux, uz] = t.richtung(), [gx, gz] = t.punkt(t.breite - .135), k = t.klinke;
+  hand.hin('tuer', V(gx + nx * s * (TUER.dicke / 2 + .058), 1.142 - k * .022, gz + nz * s * (TUER.dicke / 2 + .058)), V(-nx * s, -.22 - k * .2, -nz * s).addScaledVector(V(ux, 0, uz), -.12), V(nx * s * .25, 1, nz * s * .25), 'faust');
+}
+function greifen() {
+  if (nimmt) return;
+  if (ziel && ziel.art === 'tuer') { griffTuer = ziel.tuer; griffTuer.fassen(ziel.r, spieler.gier); ton.spielen(Math.abs(griffTuer.winkel) < .01 ? 'klinke' : 'greifen', { laut: .6 }); if (hand.ding) hand.ding.netz.visible = false; }
+  else if (ziel && ziel.art === 'ding') { if (hand.ding) ablegen(); nimmt = { d: ziel.ding, t: 0 }; ton.spielen('greifen', { laut: .5 }); }
+  else if (hand.ding) ablegen();
+}
+function tuerLos() { if (!griffTuer) return; griffTuer.loslassen(); griffTuer = null; hand.los(); if (hand.ding) hand.ding.netz.visible = true; }
+const IN_HAND = { schluessel: [[.004, .068, -.030], [0, 0, 1.57], [1.2, 0, 0]], sicherung: [[.002, .070, -.034], [0, 0, 0]], laterne: [[.0, .072, -.030], [0, 0, 0]] };
+function nehmen(d) { d.inHand = true; d.fest = true; hand.ding = d; hand.traeger.add(d.netz); const [o] = IN_HAND[d.art]; d.netz.position.set(...o); d.netz.rotation.set(0, 0, 0); d.netz.renderOrder = 11; d.netz.material.transparent = true; if (d.art === 'schluessel') d.netz.rotation.set(1.57, 0, 1.57); if (d.art === 'laterne') d.netz.position.y -= 0; ton.spielen('greifen', { laut: .6, hoehe: 1.3 }); }
+function ablegen() { const d = hand.ding; hand.ding = null; d.inHand = false; const p = d.netz.getWorldPosition(V()), q = { x: p.x, z: p.z }; raum.schieben(q, .10, true); if (!raum.frei(spieler.x, spieler.z, q.x, q.z)) { q.x = spieler.x; q.z = spieler.z; } szene.attach(d.netz); d.netz.position.set(q.x, Math.max(p.y - .1, .1), q.z); d.netz.rotation.set(0, spieler.gier, 0); d.netz.scale.setScalar(1); d.netz.renderOrder = 0; d.netz.material.transparent = false; d.vy = 0; d.fest = false; hand.netz.renderOrder = 10; }
+
+function hinweis(id, text) { if (hinweise.has(id)) return; hinweise.add(id); $('hinweis').textContent = text; $('hinweis').classList.add('da'); hinweisUhr = 4.5; }
+
+// ---------- Jumpscare ----------
+function schreckStart(name) { if (schreck) return; tuerLos(); nimmt = null; hand.los(); schreck = { s: waehlen(name), t: 0, n: 0, x: kamera.position.clone(), gier: spieler.gier, nick: spieler.nick }; ton.daempfen(0, .03); document.body.classList.add('schreck'); }
+const GES = V(), ZIELP = V();
+function schreckBild(dt) {
+  const c = schreck, s = c.s, t = c.t += dt; while (c.n < s.ton.length && s.ton[c.n][0] <= t) { const [, n, l, h] = s.ton[c.n++]; ton.spielen(n, { laut: l, hoehe: h || 1, hall: 1 }); }
+  const k = s.kamera(t), w = wackel(), g = litze.gruppe, dx = g.position.x - c.x.x, dz = g.position.z - c.x.z; if (!c.richt) c.richt = Math.atan2(-dx, -dz); const soll = c.richt, an = Math.min(1, t / .16);
+  spieler.gier += winkel(soll - spieler.gier) * (1 - Math.exp(-dt * 22)); spieler.nick += (0 - spieler.nick) * (1 - Math.exp(-dt * 22)); g.rotation.y = soll; // Vorderseite zur Kamera
+  litze.bild(dt, c.x, (d, kn) => s.pose(d, t, kn)); // danach die ganze Figur so schieben, dass das Gesicht vor den Augen sitzt
+  GES.set(0, .135, .10); litze.k.kopf.localToWorld(GES); const f = V(-Math.sin(soll), 0, -Math.cos(soll)), q = V(Math.cos(soll), 0, -Math.sin(soll)); ZIELP.copy(c.x).addScaledVector(f, k.nah).addScaledVector(q, k.seite); ZIELP.y += k.hoch; ZIELP.sub(GES); if (t < .42) ZIELP.multiplyScalar(an * .5).setY(0); g.position.add(ZIELP); g.updateMatrixWorld(true);
+  kamera.position.copy(c.x); const z = k.wackel * w; kamera.rotation.set(spieler.nick + z * .035 * Math.sin(t * 67), spieler.gier + z * .035 * Math.sin(t * 53 + 1), z * .05 * Math.sin(t * 41) + k.neig * (.3 + .7 * w)); kamera.position.x += z * .012 * Math.sin(t * 73); kamera.position.y += z * .014 * Math.sin(t * 61);
+  BLICK.rot.value = s.rot(t) * .8; const bl = s.blitz(t); BLICK.helligkeit.value = E.hell * (1 - s.dunkel(t)) * (t < .42 ? 1 : E.blitze === 'voll' ? .30 + bl * .42 : .52); lampe.intensity = t < .42 ? .4 : .26;
+  if (t > s.schwarz && !c.aus) { c.aus = true; $('schwarz').className = 'blut'; } if (t > s.dauer) { schreckEnde(); }
+}
+function schreckEnde() { schreck = null; document.body.classList.remove('schreck'); BLICK.rot.value = 0; BLICK.helligkeit.value = E.hell; lampe.intensity = .4; ton.daempfen(.16, .8); litzeStellen(); if (hand.ding) hand.ding.netz.visible = true; spieler.setzen(spiel.plan.start); for (const t of tueren) { t.winkel = 0; t.tempo = 0; } leeren(); $('schwarz').className = 'weg'; }
+
+// ---------- Bild ----------
+function schritt(dt) {
+  const s = spieler; if (griffTuer) griffTuer.ziehen(ein.zugX / spiel.teile, ein.zugY / spiel.teile, .0105 * (.6 + .4 * E.empf));
+  s.tick(dt, ein.mx, ein.mz, ein.rennen, griffTuer ? .62 : 1);
+  for (const t of tueren) {
+    const war = t.winkel; t.tick(dt, s); const [kx, kz] = t.punkt(.6), ort = { x: kx, z: kz }; if (t.ereignis) { const e = t.ereignis; t.ereignis = null; if (e !== 'stoss') ton.spielen(e, { ort, laut: e === 'zu' ? .75 : .9 }); if (e === 'klemmt' && t === griffTuer) { hinweis('klemmt', 'Du stehst im Weg. Geh ein Stück zurück, dann schwingt die Tür frei.'); ruettel = Math.max(ruettel, .25); } }
+    const dw = Math.abs(t.winkel - war); if (dw) { knarrWeg += dw; if (knarrWeg > .16) { knarrWeg = 0; const v = dw / dt; if (v < 4.5) ton.spielen('knarr', { ort, laut: klemm(.12 + v * .22, 0, .6), hoehe: .85 + v * .12 }); } }
+  }
+  for (const e of s.ereignisse.splice(0)) { if (e === 'schritt') { const kr = s.tief > .5; ton.spielen(kr ? 'kriechen' : 'schritt', { laut: kr ? .35 : s.rennt ? .75 : .38, hoehe: s.rennt ? 1.06 : 1 }); schrittHub = s.rennt ? 1 : .5; } else if (e === 'ausser') ton.spielen('ausser', { laut: .7, hall: 0 }); else if (e.stoss) { ton.spielen('stoss', { laut: 1 }); ruettel = 1; const [x, z] = e.stoss.punkt(.6); spiel.letzterStoss = [x, z]; } }
+  for (const d of dinge) if (!d.fest) { d.vy -= 9 * dt; d.netz.position.y += d.vy * dt; if (d.netz.position.y <= d.unten) { d.netz.position.y = d.unten; ton.spielen('ablegen', { ort: d.netz.position, laut: klemm(-d.vy * .3, .2, .9) }); if (d.vy < -1) d.vy *= -.22; else { d.vy = 0; d.fest = true; } } }
+}
+function bild(dt) {
+  spiel.zeit += dt; BLICK.zeit.value = spiel.zeit % 10; const s = spieler, spielt = spiel.zustand === 'spiel', w = wackel();
+  if (spiel.zustand === 'menue' || spiel.zustand === 'laden') { kamera.position.set(menueBlick.x, menueBlick.y, menueBlick.z); const l = litze.gruppe.position; kamera.lookAt(l.x + .75, 1.42, l.z - .1); hand.netz.visible = beine.gruppe.visible = false; litze.bild(dt, kamera.position); }
+  else if (spielt && schreck) { schreckBild(dt); hand.netz.visible = beine.gruppe.visible = false; }
+  else if (spielt) {
+    hand.netz.visible = true; const emp = .30 * DEG * E.empf, g0 = s.gier, n0 = s.nick; s.gier -= ein.blickX * emp; s.nick = klemm(s.nick - ein.blickY * emp * .85, -80 * DEG, 80 * DEG);
+    if (ein.greifNeu) greifen(); if (!ein.greift && griffTuer) tuerLos(); if (ein.kriechNeu) { if (s.kriecht && s.eng) hinweis('eng', 'Hier ist es zu niedrig zum Aufstehen.'); else s.kriecht = !s.kriecht; }
+    const n = spiel.teile = Math.max(1, Math.ceil(dt / .0125)); let gp; if (griffTuer) { const [x, z] = griffTuer.punkt(griffTuer.griff.r); gp = Math.atan2(-(x - s.x), -(z - s.z)); } for (let i = 0; i < n; i++) schritt(dt / n);
+    if (griffTuer) { // der Blick geht ein Stück mit der Tür mit, damit das Fadenkreuz auf ihr bleibt
+      const [x, z] = griffTuer.punkt(griffTuer.griff.r), neu = Math.atan2(-(x - s.x), -(z - s.z)); s.gier += klemm(winkel(neu - gp), -.12, .12) * .5; const [gx, gz] = griffTuer.punkt(griffTuer.breite - .1); if (Math.hypot(gx - s.x, gz - s.z) > 1.75 || Math.abs(winkel(neu - s.gier)) > 1.45) tuerLos(); else handAnTuer(griffTuer); s.nick += (Math.min(s.nick, -.24) - s.nick) * Math.min(1, dt * 5); }
+    s.dGier = -winkel(s.gier - g0); s.dNick = s.nick - n0;
+    if (nimmt) { nimmt.t += dt; const d = nimmt.d; if (!d.inHand) { const a = kamera.getWorldPosition(V()), p = d.netz.position.clone(); p.y += d.mitte; const f = p.clone().sub(a), l = f.length(); f.normalize(); p.copy(a).addScaledVector(f, Math.min(l, .82)); if (nimmt.t > .09) d.netz.position.lerp(p, 1 - Math.exp(-dt * 26)); /* das Ding kommt der Hand entgegen */ f.y -= .3; hand.hin('ding', p, f, V(-f.x * .4, 1, -f.z * .4), 'halten'); if (nimmt.t > .24) { nehmen(d); } } else if (nimmt.t > .34) { hand.los(); nimmt = null; } }
+    schrittHub = Math.max(0, schrittHub - dt * 5); ruettel = Math.max(0, ruettel - dt * 3.2); const takt = s.weg / s.schritt * Math.PI, st = Math.min(1, s.tempo / 2.2) * w * (s.rennt ? 1.7 : s.tief > .5 ? .5 : 1), r = ruettel * ruettel * w;
+    neigung += (klemm(-(s.vx * Math.cos(s.gier) - s.vz * Math.sin(s.gier)) * .006, -.02, .02) * w - neigung) * Math.min(1, dt * 7);
+    const vor = .06; kamera.position.set(s.x - Math.sin(s.gier) * vor + Math.cos(s.gier) * Math.sin(takt) * .010 * st, s.auge - Math.abs(Math.cos(takt)) * .020 * st + r * .02 * Math.sin(spiel.zeit * 60), s.z - Math.cos(s.gier) * vor - Math.sin(s.gier) * Math.sin(takt) * .010 * st);
+    kamera.rotation.set(s.nick + r * .03 * Math.sin(spiel.zeit * 47) - (s.tief > .02 && s.tief < .98 ? Math.sin(s.tief * Math.PI) * .10 * w : 0), s.gier + r * .02 * Math.sin(spiel.zeit * 39), neigung + Math.sin(takt) * .0035 * st + r * .03 * Math.sin(spiel.zeit * 31)); kamera.updateMatrixWorld(true);
+    hand.bild(dt, s, w); beine.gruppe.visible = true; beine.bild(dt, s, 0); beine.gruppe.visible = beine.gruppe.visible && s.nick < -.25; litze.bild(dt, kamera.position);
+    ziel = griffTuer || nimmt ? null : zielSuchen(); const art = griffTuer ? 'tuer' : ziel ? ziel.art : hand.ding ? 'ablegen' : ''; greifZeigen(art); $('kreuz').className = griffTuer || nimmt ? 'zu' : ziel ? 'da' : '';
+    if (ziel && ziel.art === 'tuer') hinweis('tuer', 'Hand halten und zur Seite ziehen, an der die Tür hängt. Andersrum geht sie zu.'); if (spiel.zeitSpiel > 1.5 && s.weg < .3) hinweis('lauf', 'Links laufen, rechts umsehen. Stick weit nach vorn schieben: rennen.');
+    spiel.zeitSpiel += dt; $('kraft').firstElementChild.style.transform = `scaleX(${s.kraft.toFixed(3)})`; $('kraft').className = (s.kraft < .995 ? 'da' : '') + (s.leer ? ' leer' : ''); $('kriech').classList.toggle('aktiv', s.kriecht);
+    if ((tropfUhr -= dt) < 0) { tropfUhr = 5 + Math.random() * 11; ton.spielen('tropfen', { ort: { x: s.x + (Math.random() - .5) * 9, z: s.z + (Math.random() - .5) * 9 }, laut: .6 }); }
+    const l = litze.gruppe.position; if (Math.hypot(l.x - s.x, l.z - s.z) < .74) schreckStart();
+  }
+  if (hinweisUhr > 0 && (hinweisUhr -= dt) <= 0) $('hinweis').classList.remove('da');
+  ton.ohr = { x: kamera.position.x, z: kamera.position.z, gier: s.gier }; ton.vorrechnen();
+  // Licht für alles Bewegte
+  const kp = kamera.position; for (const p of [hand.probe, beine.probe]) proben.setzen(p, kp.x, p === hand.probe ? 1.2 : .6, kp.z, 1 - Math.exp(-dt * 9)); const lp = litze.gruppe.position; proben.setzen(litze.probe, lp.x, 1.3, lp.z, spiel.warm ? 1 - Math.exp(-dt * 9) : 1);
+  for (const t of tueren) { t.gruppe.rotation.y = Math.atan2(-t.richtung()[1], t.richtung()[0]); const seite = spielt ? t.abstand(s.x, s.z).seite : 1; t.drueck.forEach((r) => { r.rotation.z = t.klinke * .5; }); const [x, z] = t.punkt(.5), [nx, nz] = t.normale(); proben.setzen(t.probe, x + nx * seite * .35, 1.1, z + nz * seite * .35, spiel.warm ? 1 - Math.exp(-dt * 6) : 1); }
+  for (const d of dinge) { const q = d.inHand ? kp : d.netz.position; proben.setzen(d.probe, q.x, d.inHand ? 1.2 : .4, q.z, spiel.warm ? .2 : 1); } spiel.warm = true;
+  renderer.render(szene, kamera); bildEnde();
 }
 
-const spiel = new Spiel();
-spiel.starten().catch((e) => { console.error(e); $('laden-text').textContent = 'Fehler beim Laden: ' + e.message; });
+// ---------- Größe: hochkant wird quer gedreht, Auflösung passt sich an ----------
+let dpr = Math.min(devicePixelRatio || 1, 2), traege = 0, fluessig = 0;
+function groesse() {
+  ein.hoch = innerHeight > innerWidth && matchMedia('(pointer: coarse)').matches; document.body.classList.toggle('hoch', ein.hoch); const { b, h } = mass(); $('buehne').style.width = b + 'px'; $('buehne').style.height = h + 'px';
+  if (!renderer) return; renderer.setPixelRatio(dpr); renderer.setSize(b, h, false); BLICK.groesse.value.set(b * dpr, h * dpr); kamera.aspect = b / h; kamera.fov = klemm(2 * Math.atan(Math.tan(51 * DEG) / kamera.aspect) / DEG, 58, 70); kamera.updateProjectionMatrix();
+}
+function tempoPruefen(ms) { if (ms > 100) return; if (ms > 20.5) { traege += ms; fluessig = 0; } else { traege = Math.max(0, traege - ms * 1.5); fluessig += ms; } if (traege > 900 && dpr > 1) { dpr = Math.max(1, dpr - .25); traege = 0; groesse(); } }
+
+let letzt = 0;
+function schleife(t) { requestAnimationFrame(schleife); const ms = t - letzt; letzt = t; if (spiel.zustand === 'pause' || spiel.zustand === 'laden' || spiel.halt) return; tempoPruefen(ms); bild(klemm(ms / 1000, .001, .05)); }
+
+// ---------- Menü ----------
+const zeige = (id) => { for (const e of document.querySelectorAll('.schirm')) e.classList.toggle('aus', e.id !== id); };
+function los() { ton.starten(); if (spiel.zustand === 'menue') { schreck = null; spieler.setzen(spiel.plan.start); litzeStellen(); spiel.zeitSpiel = 0; hinweise.clear(); $('schwarz').className = 'weg'; } spiel.zustand = 'spiel'; zeige(''); leeren(); ein.an = true; document.body.classList.add('spielt'); }
+function pause() { if (spiel.zustand !== 'spiel' || schreck) return; tuerLos(); spiel.zustand = 'pause'; ein.an = false; leeren(); zeige('pausenmenue'); document.body.classList.remove('spielt'); if (document.pointerLockElement) document.exitPointerLock(); if (ton.ctx) ton.ctx.suspend(); }
+function optionen() {
+  const zeile = (k, n, w) => `<div class="zeile"><span>${n}</span><div>${w.map(([v, t]) => `<button data-k="${k}" data-v="${v}" class="${String(E[k]) === String(v) ? 'an' : ''}">${t}</button>`).join('')}</div></div>`;
+  $('liste').innerHTML = zeile('empf', 'Umsehen', [[.6, 'Langsam'], [1, 'Normal'], [1.4, 'Schnell'], [1.9, 'Sehr schnell']]) + zeile('hell', 'Helligkeit', [[.8, 'Dunkel'], [1, 'Normal'], [1.4, 'Hell']]) + zeile('ton', 'Ton', [[0, 'Aus'], [.4, 'Leise'], [.8, 'Laut']]) + zeile('blitze', 'Blitze', [['voll', 'Voll'], ['gedaempft', 'Gedämpft']]) + zeile('wackeln', 'Wackeln', [['voll', 'Voll'], ['halb', 'Halb'], ['aus', 'Aus']]);
+}
+$('liste').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const { k, v } = b.dataset; E[k] = typeof E[k] === 'number' ? +v : v; speichern(); optionen(); ton.laut(); BLICK.helligkeit.value = E.hell; });
+let zurueck = 'menue'; for (const b of document.querySelectorAll('[data-tu]')) b.addEventListener('click', () => { const t = b.dataset.tu; if (t === 'los') los(); if (t === 'optionen') { zurueck = spiel.zustand === 'pause' ? 'pausenmenue' : 'menue'; optionen(); zeige('optionen'); } if (t === 'zurueck') zeige(zurueck); if (t === 'menue') { spiel.zustand = 'menue'; litzeStellen(); hand.los(); zeige('menue'); if (ton.ctx) ton.ctx.resume(); } });
+addEventListener('resize', groesse); addEventListener('orientationchange', () => setTimeout(groesse, 250)); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+Object.assign(spiel, { E, ein, bild, los, pause, schreckStart, schreckEnde, greifen, tick: (n, f = () => {}) => { const r = renderer.render; renderer.render = () => {}; for (let i = 0; i < n; i++) { f(i); bild(1 / 60); } renderer.render = r; }, info: () => ({ aufrufe: renderer.info.render.calls, dreiecke: renderer.info.render.triangles, ziel: ziel && ziel.art, schreck: schreck && schreck.t, griff: griffTuer && griffTuer.id }) });
+$('halt').addEventListener('touchend', (e) => { e.preventDefault(); pause(); }); $('halt').addEventListener('click', pause); addEventListener('keydown', (e) => { if (e.code === 'Escape' || e.code === 'KeyP') pause(); });
+
+eingabeStarten(leinwand, () => { if (spiel.zustand !== 'pause') ton.starten(); }); groesse();
+bauen().then(() => { BLICK.helligkeit.value = E.hell; spiel.zustand = 'menue'; zeige('menue'); requestAnimationFrame(schleife); }).catch((e) => { $('ladetext').textContent = 'Fehler beim Laden: ' + e.message; console.error(e); });

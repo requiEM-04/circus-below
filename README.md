@@ -1,51 +1,34 @@
-# Vowfire
+# Circus Below
 
-Taktischer Helden-Shooter in Ego-Sicht im Browser. Vorerst Solo gegen Bots, die sehen, hören und Deckung suchen.
+Ego-Horrorspiel für den Browser, zuerst fürs Handy. Unter einem Zirkus liegt ein verlassener Keller, und darin steht Litze.
 
-**Live:** https://requiem-04.github.io/vowfire/
+## Stand v0.1.0
+- Neun graue Räume mit Decke und Licht, neun Türen, ein offener Durchgang, ein Kriechgang. Texturen und Möbel kommen später.
+- Gehen, rennen (Ausdauer), kriechen. Rechte Hand immer im Bild, Beine beim Blick nach unten, vier Dinge zum Aufheben.
+- Litze steht in der Hinterbühne, bewegt sich im Stand und tut alle ~20 Sekunden etwas. Wer hineinläuft, erlebt den ersten Jumpscare.
 
-## Spielen
-- **Räumen:** 5 Bots ausschalten, auf Zeit.
-- **Ansturm:** Wellen ohne Ende. Nach jeder Welle eine von drei Verstärkungen wählen, jede fünfte Welle bringt einen Koloss. Medaillen bei Welle 5, 10 und 15.
-- **Gegner:** Bot, Ramme (stürmt mit Schrotflinte), Schott (Schild, Beine frei), Nadel (roter Strahl vor jedem Schuss), Koloss (Akku am Rücken).
-- **Rekorde:** je Modus, Karte und Schwierigkeit, nur auf diesem Gerät.
-- **Karten:** Rohbau (Baustelle am Abend) und Kesselhaus (altes Klinker-Kraftwerk am Morgen).
-- **Waffen:** Hauer (Sturmgewehr) oder Senkblei (Scharfschützengewehr), dazu immer die Pistole Dorn. Wechsel mit 1, 2 oder Mausrad.
-- **Kern:** Runden mit Ziel, zuerst 4 gewonnene. Im Angriff den Zündkern an Platz A oder B legen, in der Abwehr das verhindern oder entschärfen (F halten). Seitenwechsel nach jeder Runde.
-- **Schießstand:** feste und fahrende Ziele, 5–40 m.
-- **Held Rebar:** C Schnellbeton · Q Ankerbolzen · E Klopfprobe · X Abriss (Ulti).
-- **Held Hush:** C Stillezone · Q Echo-Köder · E Echolot · X Totenstille (Ulti). Gewählt wird im Hauptmenü.
-- **Held Glare:** C Blendlaterne · Q Trugbild · E Lichtschranke · X Brennglas (Ulti).
-- **Am Handy:** links ziehen läuft, rechts ziehen schaut, Knöpfe rechts. Quer halten. Vollbild am iPhone: Teilen → Zum Home-Bildschirm.
-- **F2:** Testtafel.
+## Steuerung am Handy
+- Links ziehen: laufen. Weit nach vorn über den Ring: rennen. Rechts ziehen: umsehen.
+- Fadenkreuz auf die Tür, Hand-Knopf halten und ziehen. Zur Seite, an der die Tür hängt, geht sie auf. Wer im Weg steht, blockiert sie. Im Rennen fliegt sie auf.
+- Quer halten. Mit gesperrter Drehung legt sich das Spiel von selbst quer.
+- Am Rechner zum Testen: WASD, Umschalt, C, linke Maustaste halten und ziehen, P.
 
 ## Technik
-- Statische Seite, Vanilla-ES-Module, kein Build-Schritt. three.js r187 (WebGL 2), eigene Kollision gegen Kartenblöcke.
-- Alle Modul-Importe tragen dieselbe `?v=` (beim Hochzählen überall ändern, auch in `src/laden.js`, `stil.css` und `werkzeug/bauen.py`).
-- **Licht:** Umgebungslicht ist vorberechnet (eigener Strahlenrechner), nur die Sonne ist ein echtes Licht. Ihr Schatten wird nur neu gezeichnet, wenn sich die Karte ändert.
-- **Töne:** alle per Code erzeugt (`src/ton.js`).
-- **Eingabe:** Das Spiel fragt Aktionen ab (`taste('ducken')`), Tastatur/Maus (`src/eingabe.js`) und Handy (`src/touch.js`) füllen sie. Neue Fähigkeiten brauchen am Handy keinen eigenen Knopf, ihre HUD-Kachel ist der Knopf.
-- **Helden:** gemeinsame Grundlage `src/held.js`, je Held eine Datei. **Kern-Modus:** `src/auftrag.js` (Regeln, Bot-Aufträge, Anzeige), Plätze und Startpunkte stehen in `src/karte.js`.
-- **Gegner:** Grundlage und Werte (`TYPEN`) in `src/bots.js`, Verhalten der besonderen in `src/gegner.js`. **Ansturm:** `src/ansturm.js` (Wellen, `STAERKEN`, Punkte). **Rekorde:** `src/rekorde.js`.
-- **Waffen:** Werte in `src/waffen_daten.js`, Verhalten in `src/waffe.js`.
-- **Neue Karte:** Daten in `src/karte.js` (Liste `KARTEN`), Licht-Werte in `src/licht_werte.js`, Aussehen in `src/requisiten.js`, Name in `werkzeug/licht/szene.mjs`, `packen.py`, `spiegel.mjs` und `spiegel.py`, Auswahl in `index.html`.
-- Look und Effekte: `werkzeug/REGIE.md`.
+- Statische Seite ohne Build-Schritt, nur relative Pfade. three.js r187, eigene Kollision, Töne per Code (`src/ton.js`).
+- `assets/plan.json` ist die einzige Quelle für Räume, Türen, Lampen, Startpunkte. `src/raum.js` macht daraus Wände, `werkzeug/welt.py` Geometrie und Licht.
+- `src/tuer.js` Türphysik, `src/spieler.js` Laufen, `src/koerper.js` Hand und Beine, `src/litze.js` Standbild und Regungen, `ansicht.html` 3D-Ansicht der Figur.
+- **Neuer Jumpscare:** Eintrag in `JUMPSCARES` (`src/jumpscares.js`) dazuschreiben, die Auswahl läuft von selbst.
+- Alle Importe tragen dieselbe `?v=`, beim Hochzählen überall ändern (`src/`, `index.html`, `ansicht.html`).
 
-## Werkzeuge (nur zum Ändern nötig, Ergebnisse liegen in `assets/`)
-Python mit bpy 5.3, numpy und Pillow; für das Licht zusätzlich gcc und Node.
+## Werkzeuge (nur zum Ändern nötig)
+Python 3.13 mit bpy 5.3, numpy, Pillow, scipy, scikit-image.
 
 | Was | Befehl |
 |---|---|
-| Modelle | `python werkzeug/modelle.py -- assets [hauer bot …]` |
-| Oberflächen | `python werkzeug/texturen.py assets [beton …]` |
-| Rauch, Feuer, Einschüsse | `python werkzeug/teilchen.py assets` |
-| Himmel | `python werkzeug/himmel.py assets [morgen]` |
-| **Licht, nach jeder Kartenänderung** | `sh werkzeug/licht/rechnen.sh rohbau 400`, `… kessel 256`, `… stand 200` |
-| Spiegelung, nach dem Licht | `node werkzeug/spiegel.mjs http://localhost:8000 /tmp` und `python werkzeug/spiegel.py /tmp assets` |
-| Menübild | `python werkzeug/menuebild.py -- assets` |
-| App-Symbol | `node werkzeug/symbol.mjs assets` |
-| Einzeldatei | `python werkzeug/bauen.py . dist/Vowfire.html` |
+| Figur, Hand, Beine, Dinge | `python werkzeug/formen.py -- assets [litze hand beine dinge]` |
+| Räume und Licht (nach jeder Änderung am Plan) | `python werkzeug/welt.py -- assets 300`, dauert etwa 14 Minuten |
+| Oberflächen für später | `python werkzeug/texturen.py assets [beton …]` |
+| Vorschau-Ordner | `python werkzeug/vorschau.py /tmp/vorschau` |
+| Prüfung Türen und Laufen | `node werkzeug/pruefen.mjs` |
 
-Lokal testen: `python -m http.server` im Repo, dann `http://localhost:8000/`.
-
-Lizenz three.js: `vendor/LIZENZ-three.txt` (MIT).
+Lokal: `python -m http.server`, dann `http://localhost:8000/`. Lizenz three.js: `vendor/LIZENZ-three.txt` (MIT).

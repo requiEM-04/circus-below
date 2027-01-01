@@ -1,0 +1,61 @@
+// Oberflächen und Bildlook. Umgebungslicht ist vorberechnet: Räume lesen die Licht-Textur, Bewegtes liest Licht-Proben.
+import * as THREE from 'three';
+
+// Tonwerte: weiche Schulter, kühle Schatten, Filmkorn gegen Streifen im Dunkeln (läuft im Material, kein Extra-Durchgang)
+export const BLICK = { zeit: { value: 0 }, helligkeit: { value: 1 }, rot: { value: 0 }, groesse: { value: new THREE.Vector2(1, 1) } };
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(/vec3 CustomToneMapping\( vec3 color \) \{ return color; \}/, `
+uniform float uZeit, uHell, uRot; uniform vec2 uGroesse;
+vec3 CustomToneMapping( vec3 color ) {
+  color = max( vec3( 0.0 ), color * toneMappingExposure * uHell );
+  vec2 r = gl_FragCoord.xy / uGroesse - 0.5; color *= 1.0 - 0.95 * smoothstep( 0.10, 0.56, dot( r, r ) );
+  vec3 k = ( color * ( 2.51 * color + 0.04 ) ) / ( color * ( 2.43 * color + 0.62 ) + 0.13 );
+  float g = dot( k, vec3( 0.2126, 0.7152, 0.0722 ) );
+  k = mix( vec3( g ), k, 0.90 ); k += ( 1.0 - smoothstep( 0.0, 0.3, g ) ) * vec3( -0.002, 0.0006, 0.004 );
+  k = mix( k, vec3( g * 1.25 + 0.05, g * 0.10, g * 0.06 ), uRot );
+  float n = fract( sin( dot( gl_FragCoord.xy + fract( uZeit ) * 91.7, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+  return saturate( k + ( n - 0.5 ) * ( 0.007 + 0.03 * sqrt( max( g, 0.0 ) ) * ( 1.0 - g ) * 0.55 ) );
+}`);
+function look(s) { s.uniforms.uZeit = BLICK.zeit; s.uniforms.uHell = BLICK.helligkeit; s.uniforms.uRot = BLICK.rot; s.uniforms.uGroesse = BLICK.groesse; }
+
+export const neueProbe = () => ({ uP0: { value: new THREE.Vector3(.4, .4, .4) }, uPx: { value: new THREE.Vector3() }, uPy: { value: new THREE.Vector3(.2, .2, .2) }, uPz: { value: new THREE.Vector3() } });
+const PROBE = `vec3 wN = inverseTransformDirection( geometryNormal, viewMatrix ), wV = inverseTransformDirection( reflect( -geometryViewDir, geometryNormal ), viewMatrix );
+  float schatten = SCHATTEN; irradiance += ( max( vec3( 0.0 ), uP0 + uPx * wN.x + uPy * wN.y + uPz * wN.z ) + uP0 * 0.10 + 0.010 ) * schatten;
+  // grobe Spiegelung aus denselben Proben: glatte Kabel und Metall bekommen Glanz
+  vec3 spiegel = max( vec3( 0.0 ), uP0 + uPx * wV.x + uPy * wV.y + uPz * wV.z ); float scharf = 1.0 - material.roughness; spiegel *= mix( 0.75, 0.35 + 3.4 * pow( saturate( wV.y * 0.5 + 0.5 ), 10.0 ), scharf ) + scharf * 1.4 * smoothstep( 0.90, 0.97, wV.y );
+  radiance += spiegel * schatten * 0.55;`;
+
+/** Material für Formen aus form.js: Farbe, Rauheit, Metall und Leuchten je Eckpunkt */
+export function formStoff(probe, o = {}) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, ...o.mat }); m.userData.probe = probe; const glut = o.glut || { value: 1 };
+  m.onBeforeCompile = (s) => {
+    look(s); Object.assign(s.uniforms, probe); s.uniforms.uGlut = glut;
+    s.vertexShader = 'attribute vec4 stoff; varying vec4 vStoff;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vStoff = stoff;');
+    s.fragmentShader = 'varying vec4 vStoff; uniform vec3 uP0, uPx, uPy, uPz; uniform float uGlut;\n' + s.fragmentShader
+      .replace('#include <color_fragment>', 'vec3 eig = pow( vColor.rgb, vec3( 2.2 ) ); diffuseColor.rgb *= eig * ( 0.35 + 0.65 * vColor.a );')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = vStoff.x;').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = vStoff.y;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += eig * vStoff.z * 2.6 * uGlut;')
+      .replace('#include <lights_fragment_maps>', PROBE.replace('SCHATTEN', 'vColor.a'));
+  };
+  m.customProgramCacheKey = () => 'form'; return m;
+}
+/** einfarbiges Material für Bewegtes (Türblätter) */
+export function glattStoff(probe, farbe, rauh = .7) {
+  const m = new THREE.MeshStandardMaterial({ color: farbe, roughness: rauh });
+  m.onBeforeCompile = (s) => { look(s); Object.assign(s.uniforms, probe); s.fragmentShader = 'uniform vec3 uP0, uPx, uPy, uPz;\n' + s.fragmentShader.replace('#include <lights_fragment_maps>', PROBE.replace('SCHATTEN', '1.0')); };
+  m.customProgramCacheKey = () => 'glatt'; return m;
+}
+/** Räume: Grau mit Licht-Textur */
+export function raumStoff(farbe, licht, max, o = {}) {
+  const m = new THREE.MeshStandardMaterial({ color: farbe, roughness: .92, lightMap: licht, lightMapIntensity: max, ...o }); m.onBeforeCompile = look; m.customProgramCacheKey = () => 'raum'; return m;
+}
+
+// Licht-Proben im Raster, 4 x RGB je Punkt (Mittel, Anteil x, y, z)
+export class Proben {
+  constructor(werte, raster) { this.w = werte; this.r = raster; this.a = new Float32Array(12); }
+  bei(x, y, z) {
+    const { min, schritt, n } = this.r, a = this.a, w = this.w; a.fill(0); const f = (v, k) => Math.min(n[k] - 1.001, Math.max(0, (v - min[k]) / schritt[k])), fx = f(x, 0), fy = f(y, 1), fz = f(z, 2), ix = fx | 0, iy = fy | 0, iz = fz | 0, tx = fx - ix, ty = fy - iy, tz = fz - iz;
+    for (let k = 0; k < 8; k++) { const X = k & 1, Y = (k >> 1) & 1, Z = k >> 2, g = (X ? tx : 1 - tx) * (Y ? ty : 1 - ty) * (Z ? tz : 1 - tz); if (!g) continue; const o = (((iz + Z) * n[1] + iy + Y) * n[0] + ix + X) * 12; for (let q = 0; q < 12; q++) a[q] += w[o + q] * g; }
+    return a;
+  }
+  setzen(p, x, y, z, weich = 1) { const a = this.bei(x, y, z); [p.uP0, p.uPx, p.uPy, p.uPz].forEach((u, k) => { const v = u.value; v.x += (a[k * 3] - v.x) * weich; v.y += (a[k * 3 + 1] - v.y) * weich; v.z += (a[k * 3 + 2] - v.z) * weich; }); }
+}
