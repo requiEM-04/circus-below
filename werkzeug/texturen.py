@@ -185,6 +185,65 @@ def riffel():
     c = c * (1 - rost[..., None] * 0.8) + np.array([0.26, 0.10, 0.045]) * (1 + fein[..., None] * 0.25) * rost[..., None] * 0.8; c = c * (0.82 + 0.18 * rippe)[..., None]
     speichern('riffel', c, rippe * 3.6 + wolk * 0.15 + rost * fein * 0.4, 0.46 + rost * 0.35 - blank[..., 0] * 0.12 + fein * 0.03, 0.2)
 
+def neutral(f, c=1.0):
+    """auf Mittel .5 bringen: das Spiel nimmt mal 2 mal Farbe"""
+    f = f / f.mean((0, 1)) * .5 if f.ndim == 3 else f / f.mean() * .5; return f if f.ndim == 3 else np.repeat(f[..., None], 3, 2)
+def klein(name, n):
+    for k in ('', '_n'): im = Image.open(f'{AUS}/{name}{k}.webp').convert('RGB').resize((n, n), Image.LANCZOS); im.save(f'{AUS}/{name}{k}.webp', quality=88, method=6)
+# ---------- Dielen: 2,4 m, Bretter laufen entlang x, 12 cm breit ----------
+def dielen():
+    n = 20; b = np.floor(Y * n).astype(int) % n; t = Y * n % 1; ver = R.rand(n); xs = (X + ver[b]) % 1; st = np.floor(xs * 2).astype(int); tx = xs * 2 % 1; z, z2 = R.rand(n, 2)[b, st], R.rand(n, 2)[b, st]
+    welle = rausch(1, 9, 1.2, zx=5); wolk = rausch(1, 7, 1.3); mittel = rausch(8, 80, 1.); fein = rausch(40, 500, .5, zx=22, zy=1); faser = np.sin((t * 2.6 + welle * .5 + z * 9 + z2 * 5) * 6.283) * .5 + .5
+    f = (.17 + .034 * faser + fein * .022 + wolk * .012) * (.74 + .5 * z); c = np.stack([f * 1.24, f * .80, f * .50], -1); rot = (z2 > .6)[..., None] * .12; c = c * (1 - rot * np.array([0., .25, .4]))
+    d = np.minimum(np.minimum(t, 1 - t) / n * 2.4, np.minimum(tx, 1 - tx) / 2 * 2.4); spalt = 1 - glatt(d, .0016, .0036); saum = np.exp(-d / .010); c = c * (1 - .86 * spalt - .22 * saum * (1 - spalt))[..., None]
+    nutz = glatt(wolk + mittel * .25, -.3, 1.6)[..., None]; c = c * (1 - .38 * nutz) + np.array([.15, .125, .10]) * .38 * nutz   # stumpf gelaufen, staubig
+    kr = weich(linien([(riss(R.rand(), R.rand(), R.rand() * 6.28, 8, .03, .25), .5) for _ in range(46)], 2), .5); c = c * (1 + .5 * kr[..., None]); fl = glatt(rausch(1, 12, 1.5), 1.5, 2.1)[..., None]; c = c * (1 - .6 * fl)
+    h = faser * .3 + fein * .28 - spalt * 9 - saum * 1.2 + (z - .5) * 1.2 - kr * 1.6 + mittel * .12
+    for e in (.03, .97):
+        for q in (.25, .75): r = np.hypot((tx - e) * 1.2, (t - q) * .12); s = 1 - glatt(r, .0028, .0042); c = c * (1 - .65 * s)[..., None]; h -= s * 2.5
+    speichern('dielen', c, h, .46 + nutz[..., 0] * .30 + spalt * .2 + fein * .04 - fl[..., 0] * .14, .17, 84)
+# ---------- Tapete: 2,12 m (vier Bahnen), verblasstes Ornament, neutral ----------
+def tapete():
+    px, py = 8, 6; u = X * px; v = Y * py + (np.floor(u) % 2) * .5; a = (u % 1 - .5) * 2; b = (v % 1 - .5) * 2; r = np.hypot(a * 1.15, b * .92); w = np.arctan2(a, b)
+    blatt = r - (.50 + .20 * np.cos(4 * w) + .10 * np.cos(8 * w + .6)); m = 1 - glatt(blatt, -.03, .03); ring = np.exp(-((blatt - .10) / .035) ** 2); kern = 1 - glatt(r - .17 - .05 * np.cos(6 * w), -.02, .02); ader = np.exp(-(np.abs(np.sin(2 * w)) * r / .045) ** 2) * m; rank = np.exp(-((np.abs(np.abs(a) - .86 - .10 * np.sin(b * 3.14))) / .035) ** 2)
+    mu = np.clip(m * .8 - kern * .9 - ader * .55 + ring * .7 + rank * .8, 0, 1); wolk = rausch(1, 8, 1.3); mittel = rausch(8, 90, 1.); fein = rausch(90, 500, .2); lauf = rausch(5, 120, .9, zx=1, zy=14)
+    abr = glatt(mittel * .7 + fein * .25 + wolk * .35, .7, 1.5); mu = mu * (1 - .75 * abr); f = (.61 - .25 * mu) * (1 + .030 * fein + .05 * wolk + .03 * np.clip(lauf, -2, 2)); c = np.stack([f * (1 + .05 * mu), f, f * (1 - .03 * mu)], -1)
+    d = np.abs((X * 4 + .5) % 1 - .5) / 4 * 2.12; naht = 1 - glatt(d, .0007, .0018); c = c * (1 - .42 * naht - .14 * np.exp(-d / .014))[..., None]
+    fleck = rausch(1, 10, 1.5); fl = glatt(fleck + mittel * .05, .7, 2.0); rand = np.exp(-((fleck + mittel * .05 - .95) / .09) ** 2) * glatt(lauf + wolk, -.5, 1.5); c = c * (1 - fl[..., None] * np.array([.20, .28, .38])) * (1 - rand[..., None] * np.array([.10, .14, .19]))
+    ab = glatt(rausch(3, 70, 1.2) + np.exp(-d / .03) * .7, 2.35, 2.43); c = c * (1 - ab[..., None]) + np.array([.60, .57, .52]) * (1 + .12 * mittel)[..., None] * ab[..., None]; k = glatt(ab, .1, .5) * (1 - glatt(ab, .5, .95)); c = c * (1 - .4 * k)[..., None]
+    h = mu * .45 + fein * .16 + mittel * .12 + wolk * .3 - ab * 2.6 - naht * 1.6 + np.exp(-d / .004) * .7
+    speichern('tapete', c, h, .78 - mu * .16 + ab * .15 + fein * .03, .17, 84)
+# ---------- Putz: 2,4 m, neutral, mit Rissen ----------
+def putz():
+    wolk = rausch(1, 9, 1.3); mittel = rausch(8, 90, .9); fein = rausch(90, 500, .1); streich = rausch(4, 160, .9, zx=5, zy=1); f = .52 * (1 + wolk * .05 + mittel * .035 + fein * .03 + streich * .02)
+    rs = weich(linien([(riss(R.rand(), R.rand(), R.rand() * 6.28, 34, .017, .8), .6) for _ in range(7)], 2), .55); ab = glatt(rausch(3, 60, 1.25), 2.15, 2.25); c = np.stack([f, f * .985, f * .955], -1); c = c * (1 - ab[..., None]) + np.array([.34, .29, .24]) * (1 + .2 * fein)[..., None] * ab[..., None]; fl = rausch(1, 9, 1.5); c = c * (1 - glatt(fl, .9, 2.)[..., None] * np.array([.22, .30, .40])) * (1 - .55 * rs)[..., None]
+    speichern('putz', c, streich * .35 + mittel * .3 + fein * .22 - rs * 3 - ab * 3.5, .86 + fein * .03, .15, 84)
+# ---------- Kellerwand: getünchter Ziegel, 2 m ----------
+def keller():
+    r, sp = 26, 8; zeile = np.floor(Y * r).astype(int); vx = X * sp + (zeile % 2) * .5; sx = np.floor(vx).astype(int) % sp; tx = vx % 1; ty = Y * r % 1; z = R.rand(r, sp)[zeile, sx]; mittel = rausch(8, 90, .9); fein = rausch(90, 500, .1); wolk = rausch(1, 7, 1.3); lauf = rausch(4, 90, .9, zx=1, zy=12)
+    d = np.minimum(np.minimum(tx, 1 - tx) * .25, np.minimum(ty, 1 - ty) * 2 / r) + mittel * .0012; fuge = 1 - glatt(d, .003, .010); ab = glatt(rausch(2, 80, 1.1) + (1 - fuge) * .25 + (z - .5) * .5, 1.05, 1.25)
+    tu = np.stack([.50 + 0 * X, .475 + 0 * X, .42 + 0 * X], -1) * (1 + .05 * wolk + .05 * mittel + .04 * fein)[..., None]; zi = (np.array([.25, .088, .05]) * (1 - z[..., None] * .4) * (1 - fuge[..., None]) + np.array([.24, .215, .18]) * fuge[..., None]) * (1 + .12 * mittel + .1 * fein)[..., None]; c = tu * (1 - ab[..., None]) + zi * ab[..., None]
+    dr = np.clip(glatt(lauf, .5, 2.2) * .45 + glatt(wolk, .4, 2.) * .45, 0, .8); c = c * (1 - dr[..., None] * np.array([.62, .66, .80])); gr = glatt(rausch(2, 50, 1.2), 1.4, 2.2)[..., None]; c = c * (1 - gr * .55) + np.array([.07, .085, .05]) * gr * .55
+    speichern('keller', c * (1 - .14 * fuge)[..., None], (1 - fuge) * 2.6 + (z - .5) * .9 + mittel * .5 + fein * .3 - ab * 1.1, .86 - gr[..., 0] * .2 + fein * .03, .18, 84)
+# ---------- Möbelholz: 1 m, Maserung entlang x, lackiert, neutral ----------
+def holzd():
+    w1 = rausch(1, 4, 1.5, zx=7); w2 = rausch(2, 30, 1.1, zx=14); fein = rausch(30, 500, .5, zx=24, zy=1); pore = (rausch(80, 500, .2, zx=16, zy=1) > 1.5) * 1.; mittel = rausch(8, 90, 1.); wolk = rausch(1, 7, 1.3)
+    ring = (Y * 13 + w1 * 1.0 + w2 * .18) % 1; fl = ring ** 2.0 * (1 - glatt(ring, .93, 1.)); f = .60 - .13 * fl + fein * .032 - pore * .10 + wolk * .03; c = np.stack([f ** .88, f, f ** 1.16], -1)
+    kr = weich(linien([(riss(R.rand(), R.rand(), R.rand() * 6.28, 6, .03, .2), .5) for _ in range(30)], 1.6), .5); stumpf = glatt(wolk + mittel * .3, .2, 1.8); c = c * (1 + .5 * kr)[..., None] * (1 - .10 * stumpf)[..., None]
+    speichern('holzd', neutral(c), fein * .22 - pore * .7 - kr * 1.2 + mittel * .08, .36 + stumpf * .26 + pore * .12 + kr * .2, .14, 86)
+# ---------- Gewebe: 0,7 m, neutral ----------
+def stoff():
+    n = 128; a, b = X * n, Y * n; i, j = np.floor(a), np.floor(b); k = ((i + j) % 2) > 0; fa = np.where(k, np.sin((a % 1) * np.pi), np.sin((b % 1) * np.pi)); wolk = rausch(1, 8, 1.3); mittel = rausch(8, 90, 1.); fein = rausch(100, 500, .1); kn = rausch(30, 200, .6)
+    f = .5 * (.66 + .42 * fa) * (1 + .09 * wolk + .07 * mittel + .07 * fein); speichern('stoff', neutral(f), fa * 1.5 + fein * .35 + kn * .35 + mittel * .5, .92 + fein * .03, .14); klein('stoff', 512)
+# ---------- Lackiertes, altes Metall und Email: 1 m, neutral ----------
+def metall():
+    wolk = rausch(1, 9, 1.2); mittel = rausch(8, 90, 1.); fein = rausch(80, 500, .2); kr = weich(linien([(riss(R.rand(), R.rand(), R.rand() * 6.28, 7, .03, .2), .5) for _ in range(44)], 1.6), .5); rost = glatt(rausch(2, 70, 1.15), 1.75, 2.3); f = .5 * (1 + .07 * wolk + .05 * mittel + .03 * fein) * (1 + .4 * kr); c = np.stack([f, f, f], -1); c = c * (1 - rost[..., None]) + np.array([.34, .17, .09]) * (1 + .3 * fein)[..., None] * rost[..., None]
+    speichern('metall', c, mittel * .18 + wolk * .3 + rost * (1 + fein) - kr, .40 + rost * .42 + mittel * .05 + kr * .15, .14); klein('metall', 512)
+def pappe():
+    wolk = rausch(1, 9, 1.2); mittel = rausch(8, 90, 1.); fein = rausch(80, 500, .2); w = np.sin(X * 6.283 * 90); speichern('pappe', neutral(.5 * (1 + .08 * wolk + .07 * mittel + .05 * fein + .02 * w)), w * .25 + mittel * .5 + fein * .2, .9 + fein * .03, .12); klein('pappe', 512)
+def kohle_():
+    a = np.abs(rausch(4, 40, .9)); b = np.abs(rausch(20, 200, .8)); speichern('kohle', neutral(.5 * (.6 + .4 * a + .25 * b)), a * 4 + b * 2, .55 - glatt(a, .8, 1.6) * .25, .2); klein('kohle', 512)
 
-for f in (beton, streifen, tuer, estrich, blech, holz, klinker, fliese, schach, riffel):
+
+for f in (beton, estrich, holz, fliese, schach, dielen, tapete, putz, keller, holzd, stoff, metall, pappe, kohle_):
     if len(sys.argv) < 3 or f.__name__ in sys.argv[2:]: f()

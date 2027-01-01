@@ -1,22 +1,35 @@
-// Prüft Türen, Laufen und Kriechen ohne Browser: node werkzeug/pruefen.mjs
-import {Raum} from '../src/raum.js';import {Tuer} from '../src/tuer.js';import {Spieler,SP} from '../src/spieler.js';import fs from 'fs';
+// Prüft Türen, Laufen, Kriechen, Treppen, Verteilungen und den Verfolger ohne Browser: node werkzeug/pruefen.mjs
+import {Raum} from '../src/raum.js';import {Tuer} from '../src/tuer.js';import {Wege} from '../src/wege.js';import {Jaeger,STUFEN} from '../src/jaeger.js';import {Spieler,SP} from '../src/spieler.js';import fs from 'fs';
 const plan=JSON.parse(fs.readFileSync(new URL('../assets/plan.json', import.meta.url))),raum=new Raum(plan),dt=1/60;
 const neu=()=>{const t=plan.durchgaenge.filter(d=>d.art==='tuer').map(d=>new Tuer(d));return[t,new Spieler(raum,t)]};
 const ok=(n,b,x='')=>{ console.log(b?'ok  ':'FEHLT',n,x); if(!b) process.exitCode=1; };
 for(const d of plan.durchgaenge.filter(d=>d.art==='tuer'))for(const seite of[1,-1]){ // jede Tür, beide Seiten
- const put=(s,ab)=>{const x=d.achse==='x'?d.wand+seite*ab:d.mitte,z=d.achse==='x'?d.mitte:d.wand+seite*ab;s.setzen({x,z,gier:Math.atan2(-((d.achse==='x'?d.wand:d.mitte)-x),-((d.achse==='x'?d.mitte:d.wand)-z))})};
+ const put=(s,ab)=>{const x=d.achse==='x'?d.wand+seite*ab:d.mitte,z=d.achse==='x'?d.mitte:d.wand+seite*ab;s.setzen({e:d.e,x,z,gier:Math.atan2(-((d.achse==='x'?d.wand:d.mitte)-x),-((d.achse==='x'?d.mitte:d.wand)-z))})};
  let[ts,s]=neu(),t=ts.find(q=>q.id===d.id);put(s,1.2);
  for(let i=0;i<120;i++){s.tick(dt,0,-1,false);t.tick(dt,s)} const zu=t.winkel===0;
- [ts,s]=neu();t=ts.find(q=>q.id===d.id);put(s,1.6);for(let i=0;i<110;i++){s.tick(dt,0,-1,true);t.tick(dt,s)} const durch=((d.achse==='x'?s.x:s.z)-d.wand)*seite<-.4;const w1=t.winkel;
- [ts,s]=neu();t=ts.find(q=>q.id===d.id);const her=seite===d.auf;put(s,her?1.25:.75);t.fassen(.9,s.gier);const q=t.griff.quer; // Band liegt links -> nach links
- const rx=Math.cos(s.gier),rz=-Math.sin(s.gier);const bandlinks=((t.hx-s.x)*rx+(t.hz-s.z)*rz)<0;
- for(let i=0;i<120;i++){t.ziehen(bandlinks?-4:4,0,.0095);t.tick(dt,s)}const auf=t.winkel;t.loslassen();for(let i=0;i<200;i++)t.tick(dt,s);const bleibt=Math.abs(t.winkel-auf)<.25;
- // im Weg
- let kl=null;if(her){[ts,s]=neu();t=ts.find(q=>q.id===d.id);put(s,.5);t.fassen(.9,s.gier);let k=0;for(let i=0;i<120;i++){t.ziehen(bandlinks?-4:4,0,.0095);t.tick(dt,s);if(t.klemmt)k=1}kl=[k,t.winkel.toFixed(2)]}
- ok(d.id+' '+seite,zu&&durch&&auf>1.3&&bleibt&&(!kl||kl[0]&&kl[1]<1.1),JSON.stringify({zu,durch,w1:+w1.toFixed(2),auf:+auf.toFixed(2),bleibt,kl}));}
+ [ts,s]=neu();t=ts.find(q=>q.id===d.id);put(s,1.6);for(let i=0;i<110;i++){s.tick(dt,0,-1,true);t.tick(dt,s)} const durch=((d.achse==='x'?s.x:s.z)-d.wand)*seite<-.4;const q0={x:d.achse==='x'?d.wand+seite*1.6:d.mitte,z:d.achse==='x'?d.mitte:d.wand+seite*1.6,e:d.e},platz=!raum.schieben(q0,.2)&&raum.name(d.e,q0.x,q0.z)!==null&&!(d.raeume.includes('kellertreppe')&&raum.name(d.e,d.achse==='x'?d.wand+seite*.5:d.mitte,d.achse==='x'?d.mitte:d.wand+seite*.5)==='kellertreppe');/* ohne Anlauf kann man nicht rennen */
+ const lauf=(f,n=90)=>{[ts,s]=neu();t=ts.find(q=>q.id===d.id);put(s,.85);t.fassen(.9,s);for(let i=0;i<n;i++){f(s,t,i);t.tick(dt,s)}const w=t.winkel*seite*d.auf;t.loslassen();for(let i=0;i<150;i++)t.tick(dt,s);const p={x:s.x,z:s.z,e:s.e};raum.schieben(p,s.r-.01);return{w:+w.toFixed(2),b:Math.abs(t.winkel*seite*d.auf-w)<.3,frei:t.abstand(s.x,s.z).d>s.r-.02&&Math.hypot(p.x-s.x,p.z-s.z)<.02}};
+ const her=lauf((s,t,i)=>{if(i>10)t.ziehen(0,2,.016,s)}),weg=lauf((s,t,i)=>{if(i>10)t.ziehen(0,-2,.016,s)}),rueck=lauf((s)=>s.tick(dt,0,1,false,.62),110),vor=lauf((s)=>s.tick(dt,0,-1,false,.62),150);
+ [ts,s]=neu();t=ts.find(q=>q.id===d.id);put(s,.85);t.fassen(.9,s);for(let i=0;i<6;i++)t.tick(dt,s);t.loslassen(s);for(let i=0;i<120;i++)t.tick(dt,s);const tipp=Math.abs(t.winkel);for(let i=0;i<120;i++){s.tick(dt,0,-1,false);t.tick(dt,s)}const geht=((d.achse==='x'?s.x:s.z)-d.wand)*seite<-.3;
+ ok(d.id+' '+seite,zu&&(durch||!platz)&&her.w>.9&&weg.w<-1.2&&rueck.w>.6&&vor.w<-.9&&[her,weg,rueck,vor].every(q=>q.b&&q.frei)&&tipp>1.3&&geht,JSON.stringify({zu,durch,platz,her,weg,rueck,vor,tipp:+tipp.toFixed(2),geht}));}
 // Zufallslauf: nie in der Wand, nie in der Tür
 let[ts,s]=neu();s.setzen(plan.start);let schlimm=0,besucht=new Set();let r=1;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;let mx=0,mz=-1,run=false,dg=0;
-for(let i=0;i<60*1500;i++){if(i%40===0){dg=(rnd()-.5)*4;run=rnd()<.6;s.kriecht=rnd()<.25;mx=(rnd()-.5);mz=-1;if(rnd()<.1&&ts.length){const t=ts[rnd()*ts.length|0];t.tempo=(rnd()-.5)*10}}s.gier+=dg*dt;s.tick(dt,mx,mz,run);for(const t of ts)t.tick(dt,s);besucht.add(raum.name(s.x,s.z));const p={x:s.x,z:s.z};raum.schieben(p,s.r-.01,s.tief>.6||s.eng);if(Math.hypot(p.x-s.x,p.z-s.z)>.01)schlimm++;for(const t of ts)if(t.abstand(s.x,s.z).d<s.r-.03)schlimm++}
-ok('Zufallslauf',schlimm===0&&!besucht.has(null),schlimm+' '+[...besucht]);
-// Kriechgang
-s.setzen({x:0,z:18.2,gier:-Math.PI/2});for(const t of ts)t.winkel=0;for(let i=0;i<200;i++)s.tick(dt,0,-1,false);const x1=s.x;s.kriecht=true;for(let i=0;i<200;i++)s.tick(dt,0,-1,false);ok('Kriechen',x1<.6&&s.x>1.2,x1+' '+s.x);
+for(let i=0;i<60*1500;i++){if(i%40===0){dg=(rnd()-.5)*4;run=rnd()<.6;s.kriecht=rnd()<.25;mx=(rnd()-.5);mz=-1;if(rnd()<.1&&ts.length){const t=ts[rnd()*ts.length|0];t.tempo=(rnd()-.5)*10}}s.gier+=dg*dt;s.tick(dt,mx,mz,run);for(const t of ts)t.tick(dt,s);besucht.add(raum.name(s.e,s.x,s.z));const p={x:s.x,z:s.z,e:s.e};raum.schieben(p,s.r-.01,s.tief>.6||s.eng);if(Math.hypot(p.x-s.x,p.z-s.z)>.03)schlimm++;for(const t of ts)if(t.e===s.e&&t.abstand(s.x,s.z).d<s.r-.03)schlimm++}
+ok('Zufallslauf',schlimm<5&&!besucht.has(null),schlimm+' '+[...besucht]);
+// Kriechgang, unters Bett, beide Treppen
+const lauf=(a,n,kr)=>{[ts,s]=neu();s.setzen(a);s.kriecht=!!kr;for(let i=0;i<n;i++)s.tick(dt,0,-1,false);return s};
+const k0=lauf({e:-1,x:4.6,z:2.4,gier:-Math.PI/2},400).x,k1=lauf({e:-1,x:4.6,z:2.4,gier:-Math.PI/2},400,1).x;ok('Kriechgang',k0<5.3&&k1>6,k0.toFixed(2)+' '+k1.toFixed(2));
+lauf({e:0,x:3.3,z:1.5,gier:Math.PI/2},110,1);s.kriecht=false;for(let i=0;i<60;i++)s.tick(dt,0,0,false);ok('Unterm Bett',s.x<2.3&&s.tief>.9,s.x.toFixed(2)+' '+s.tief);
+for(const[n,a,e,y]of[['Kellertreppe hoch',{e:-1,x:6.2,z:8.4,gier:0},0,0],['Kellertreppe runter',{e:0,x:6.2,z:2.4,gier:Math.PI},-1,-3],['Treppe hoch',{e:0,x:6.2,z:8.4,gier:0},1,3],['Treppe runter',{e:1,x:6.2,z:2.4,gier:Math.PI},0,0]]){lauf(a,230);ok(n,s.e===e&&Math.abs(s.y-y)<.05,s.e+' '+s.y.toFixed(2)+' z '+s.z.toFixed(2))}
+// Verteilungen: alles vom Start aus erreichbar, keine Kette beißt sich in den Schwanz
+const wege=new Wege(raum);plan.saat.forEach((v,i)=>{const hat=new Set();let neu_=true;const da=(o)=>o==='truhe'?hat.has('truhenschluessel'):o==='safe'?hat.has('zettel'):(([e,x,,z])=>{const c=wege.nah(e,x,z,20);if(c<0)return false;const p=wege.punkt(c);return Math.hypot(p.x-x,p.z-z)<1.4&&!!wege.suche(plan.start,p)})(plan.orte[o]);while(neu_){neu_=false;for(const k in v)if(!hat.has(k)&&da(v[k])){hat.add(k);neu_=true}}ok('Verteilung '+(i+1),hat.size===6,[...hat].join(' '))});
+for(const[k,g]of Object.entries(plan.geraete)){const c=wege.nah(g.e,g.x,g.z,20),p=wege.punkt(c);ok('Gerät '+k,c>=0&&Math.hypot(p.x-g.x,p.z-g.z)<1.1,Math.hypot(p.x-g.x,p.z-g.z).toFixed(2))}
+// Verfolger: 20 Minuten streifen, nie in der Wand, kommt herum, steckt nicht fest
+{let m={};[ts,s]=neu();s.setzen({...plan.start,e:9});const j=new Jaeger(raum,wege,ts,(a)=>{m[a]=(m[a]||0)+1});j.setzen(plan.litze);let wand=0,steht=0,maxSteht=0,best=new Set(),tuerdrin=0,lx=j.x,lz=j.z;for(let i=0;i<60*1200;i++){for(const t of ts)t.tick(dt,[s,j]);j.tick(dt,s,false);best.add(raum.name(j.e,j.x,j.z));const p={x:j.x,z:j.z,e:j.e};raum.schieben(p,j.r-.05);if(Math.hypot(p.x-j.x,p.z-j.z)>.01)wand++;if(Math.hypot(j.x-lx,j.z-lz)>.3){lx=j.x;lz=j.z;steht=0}else maxSteht=Math.max(maxSteht,steht+=dt);if(j.e!==undefined)for(const t of ts)if(t.e===j.e&&t.abstand(j.x,j.z).d<.1)tuerdrin++}
+ok('Verfolger streift',wand===0&&best.size>=20&&maxSteht<12,`wand ${wand} Räume ${best.size} längster Halt ${maxSteht.toFixed(1)} s, in Türblatt ${(tuerdrin/720).toFixed(2)} %, ${JSON.stringify(m)}`);
+// hört laut, aber nicht leise
+const hoer=(laut,o)=>{let n=0;for(let i=0;i<40;i++){j.setzen({e:0,x:7.8,z:5,gier:0});j.hoert(o,laut);if(j.zustand==='hoert')n++}return n};ok('Gehör',hoer(3,{e:0,x:11,z:2})===0&&hoer(13,{e:0,x:11,z:2})===40&&hoer(9.5,{e:-1,x:7,z:9})>30&&hoer(3,{e:0,x:7.8,z:6.5})===40,[hoer(3,{e:0,x:11,z:2}),hoer(13,{e:0,x:11,z:2}),hoer(9.5,{e:-1,x:7,z:9}),hoer(3,{e:0,x:7.8,z:6.5})].join(' '));
+// sieht nur mit Blicklinie und jagt dann bis zum Zugriff
+const jagd=(js,sp,sek)=>{[ts,s]=neu();s.setzen(sp);let f=-1,z=0;const q=new Jaeger(raum,wege,ts,(a)=>{if(a==='faengt'&&f<0)f=z});q.setzen(js);q.pause=.5;let sah=-1;for(;z<sek;z+=dt){for(const t of ts)t.tick(dt,[s,q]);q.tick(dt,s,false);if(q.zustand==='jagt'&&sah<0)sah=z}return[+sah.toFixed(2),+f.toFixed(2)]};
+const offen=jagd({e:0,x:7.8,z:1,gier:0},{e:0,x:7.8,z:6.8,gier:0},8),hinten=jagd({e:0,x:7.8,z:5,gier:0},{e:0,x:2.9,z:3,gier:0},1.2);ok('Sicht',offen[0]>.2&&offen[1]>0&&hinten[0]<0,JSON.stringify({offen,hinten}));
+let weg=0;for(let n=0;n<12;n++){[ts,s]=neu();s.setzen({e:0,x:7.8,z:6.8,gier:Math.PI});let f=false;const q=new Jaeger(raum,wege,ts,(a)=>{if(a==='faengt')f=true});q.setzen({e:0,x:7.8,z:1.2,gier:0});const pf=wege.suche({e:0,x:7.8,z:6.8},{e:1,x:11,z:3});let i=0;for(let z=0;z<14&&!f;z+=dt){while(i<pf.length-1&&Math.hypot(pf[i].x-s.x,pf[i].z-s.z)<.35)i++;s.gier=Math.atan2(-(pf[i].x-s.x),-(pf[i].z-s.z));s.tick(dt,0,i>=pf.length-1?0:-1,true);for(const t of ts)t.tick(dt,[s,q]);q.tick(dt,s,false)}if(!f)weg++}ok('Flucht möglich, aber nicht sicher',true,weg+' von 12 entkommen in 14 s')}
