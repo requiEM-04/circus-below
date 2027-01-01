@@ -1,23 +1,23 @@
 // Circus Below: Ablauf, Welt, Greifen, Verfolgung, Jumpscare, Ausbruch
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BLICK, Proben, tuerStoff, formStoff, neueProbe } from './stoff.js?v=0.2.0';
-import { datei, formLesen, gestalt } from './form.js?v=0.2.0';
-import { Haus } from './haus.js?v=0.2.0';
-import { Raum } from './raum.js?v=0.2.0';
-import { Wege } from './wege.js?v=0.2.0';
-import { Tuer, TUER } from './tuer.js?v=0.2.0';
-import { Spieler } from './spieler.js?v=0.2.0';
-import { Hand, Beine, GREIFZEIT, PACKZEIT } from './koerper.js?v=0.2.0';
-import { Litze } from './litze.js?v=0.2.0';
-import { Jaeger, STUFEN, TEMPO } from './jaeger.js?v=0.2.0';
-import { Ausbruch, NAMEN, FORMEN } from './ausbruch.js?v=0.2.0';
-import { waehlen } from './jumpscares.js?v=0.2.0';
-import { ein, eingabeStarten, bildEnde, leeren, greifZeigen, mass } from './eingabe.js?v=0.2.0';
-import { E, speichern, wackel } from './einstellungen.js?v=0.2.0';
-import { BlutLinse } from './blut.js?v=0.2.0';
-import { Nachspiel, NACH } from './ende.js?v=0.2.0';
-import { Ton } from './ton.js?v=0.2.0';
+import { BLICK, Proben, tuerStoff, formStoff, neueProbe } from './stoff.js?v=0.3.0';
+import { datei, formLesen, gestalt } from './form.js?v=0.3.0';
+import { Haus } from './haus.js?v=0.3.0';
+import { Raum } from './raum.js?v=0.3.0';
+import { Wege } from './wege.js?v=0.3.0';
+import { Tuer, TUER } from './tuer.js?v=0.3.0';
+import { Spieler } from './spieler.js?v=0.3.0';
+import { Hand, Beine, GREIFZEIT, PACKZEIT } from './koerper.js?v=0.3.0';
+import { Litze } from './litze.js?v=0.3.0';
+import { Jaeger, STUFEN, TEMPO } from './jaeger.js?v=0.3.0';
+import { Ausbruch, NAMEN, FORMEN } from './ausbruch.js?v=0.3.0';
+import { waehlen } from './jumpscares.js?v=0.3.0';
+import { ein, eingabeStarten, bildEnde, leeren, greifZeigen, mass } from './eingabe.js?v=0.3.0';
+import { E, speichern, wackel } from './einstellungen.js?v=0.3.0';
+import { BlutLinse } from './blut.js?v=0.3.0';
+import { Nachspiel, NACH } from './ende.js?v=0.3.0';
+import { Ton } from './ton.js?v=0.3.0';
 
 const $ = (id) => document.getElementById(id), DEG = Math.PI / 180, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), klemm = (x, a, b) => Math.min(b, Math.max(a, x)), winkel = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const spiel = window.__cb = { zustand: 'laden', zeit: 0 }, ton = spiel.ton = new Ton(), HOCH = 3, ETAGE = (y) => klemm(Math.floor((y + .15) / HOCH), -1, 1);
@@ -85,7 +85,7 @@ function neuerLauf() {
   let n = spiel.saat ?? -1; if (spiel.saat === undefined) try { n = +(localStorage.getItem('circus-below.saat') ?? -1); } catch (_) { /* egal */ } const anzahl = spiel.plan.saat.length; n = n < 0 || !(n < anzahl) ? Math.random() * anzahl | 0 : (n + 1 + (Math.random() * (anzahl - 1) | 0)) % anzahl; saatSetzen(n); try { localStorage.setItem('circus-below.saat', n); } catch (_) { /* egal */ }
 }
 function saatSetzen(n) {
-  spiel.saat = n; lauf = spiel.lauf = { versuche: 3, zeit: 0 }; ausgang = 0; ausbruch.neu(n); tasche.fill(null); for (const d of dinge) { const o = ausbruch.ortVon(d.art); Object.assign(d, { inHand: false, weg: false, fest: true, vy: 0, in: o.in || null, e: o.e }); szene.add(d.netz); d.netz.visible = true; d.netz.scale.setScalar(1); d.netz.position.set(o.x, o.y + d.unten, o.z); d.netz.rotation.set(0, o.in === 'safe' ? 1.2 : d.art === 'brecheisen' || d.art === 'bolzenschneider' ? (o.e < 0 || !o.in ? .5 : 1.4) : d.gier, 0); } $('code').textContent = ausbruch.code; taschenZeigen(); aufwachen();
+  spiel.saat = n; lauf = spiel.lauf = { versuche: STUFEN[E.schwer].versuche, nummer: 1, zeit: 0 }; ausgang = 0; ausbruch.neu(n); tasche.fill(null); for (const d of dinge) { const o = ausbruch.ortVon(d.art); Object.assign(d, { inHand: false, weg: false, fest: true, vy: 0, in: o.in || null, e: o.e }); szene.add(d.netz); d.netz.visible = true; d.netz.scale.setScalar(1); d.netz.position.set(o.x, o.y + d.unten, o.z); d.netz.rotation.set(0, o.in === 'safe' ? 1.2 : d.art === 'brecheisen' || d.art === 'bolzenschneider' ? (o.e < 0 || !o.in ? .5 : 1.4) : d.gier, 0); } $('code').textContent = ausbruch.code; taschenZeigen(); aufwachen();
 }
 function aufwachen() { spieler.setzen(spiel.plan.start); spieler.kriecht = true; spieler.tief = 1; for (const t of tueren) { t.winkel = 0; t.tempo = 0; t.auto = t.griff = null; } jaeger.setzen(spiel.plan.litze); gegnerStellen(); litzeStellen(); litze.regung = null; litze.naechste = 6; leuchte.an = false; spiel.auf = 2.6; if (haus) for (const r of Object.values(haus.raeume)) r.flackern = 0; }
 function ausbruchMeldet(art, d) {
@@ -98,7 +98,7 @@ const RICHT = V(), AUGE = V();
 const inTasche = (art) => tasche.find((d) => d && d.art === art), sichtPunkt = (p, e) => ({ e, x: p.x, y: p.y, z: p.z });
 function zielSuchen() {
   const a = kamera.getWorldPosition(AUGE), r = kamera.getWorldDirection(RICHT), ich = sichtPunkt(a, spieler.e); let best = null, bd = 9; const treffer = (p, rad, weit = 2.0) => { const v = p.clone().sub(a), t = v.dot(r); if (t < .05 || t > weit) return 9; return v.addScaledVector(r, -t).length() < rad + .05 * t ? t : 9; };
-  for (const d of dinge) { if (d.inHand || d.weg || ausbruch.zu(d.in)) continue; const p = d.netz.position.clone(); p.y += d.mitte + .02; if (Math.abs(p.y - a.y) > 2.4) continue; const t = treffer(p, .15, 2.15); if (t < bd && (d.in || raum.frei(ich, sichtPunkt(p.addScaledVector(r, -.10), d.e ?? spieler.e)))) { best = { art: 'ding', ding: d }; bd = t; } }
+  for (const d of dinge) { if (d.inHand || d.weg || ausbruch.zu(d.in)) continue; const p = d.netz.position.clone(); p.y += d.mitte + .02; if (Math.abs(p.y - a.y) > 2.4) continue; const t = treffer(p, .15, 2.15); if (t < bd && (d.in || raum.frei(ich, sichtPunkt(p.addScaledVector(r, -.10), d.e ?? spieler.e), [], true))) { best = { art: 'ding', ding: d }; bd = t; } }
   if (best) return best;
   for (const g of ausbruch.geraete(inTasche)) { const t = treffer(g.ort, g.r, 1.75); if (t < bd && Math.abs(g.ort.y - a.y) < 2) { best = { art: 'tun', g }; bd = t; } }
   for (const t of tueren) {
@@ -194,11 +194,11 @@ function schreckEnde() {
   schreck = null; nach.weg(); linse.leeren(); document.body.classList.remove('schreck'); BLICK.rot.value = 0; BLICK.helligkeit.value = E.hell; ton.daempfen(.16, .8); leeren(); $('schwarz').className = ''; void $('schwarz').offsetWidth;
   // Was man bei sich trug, liegt dort, wo es passiert ist
   tasche.forEach((d, i) => { if (!d) return; d.inHand = false; d.fest = true; d.netz.visible = true; d.netz.scale.setScalar(1); szene.add(d.netz); const a = i * 2.1, q = { x: spieler.x + Math.cos(a) * .22, z: spieler.z + Math.sin(a) * .22, e: spieler.e }; raum.schieben(q, .1, true); d.e = spieler.e; d.netz.position.set(q.x, raum.boden(q.e, q.x, q.z) + d.unten, q.z); d.netz.rotation.set(0, a, 0); }); tasche.fill(null); taschenZeigen();
-  if (--lauf.versuche <= 0) return schluss(false); aufwachen(); $('schwarz').className = 'weg'; hinweisJetzt(lauf.versuche === 1 ? 'Er hat dich zurückgebracht. Das nächste Mal wird er es nicht tun.' : 'Er hat dich zurück in den Keller gebracht. Was du dabei hattest, liegt noch dort. Noch zwei Versuche.'); hinweisUhr = 7;
+  lauf.nummer++; if (--lauf.versuche <= 0) return schluss(false); aufwachen(); $('schwarz').className = 'weg'; hinweisJetzt(lauf.versuche === 1 ? 'Er hat dich zurückgebracht. Das nächste Mal wird er es nicht tun.' : 'Er hat dich zurück in den Keller gebracht. Was du dabei hattest, liegt noch dort. Noch ' + ['', '', 'zwei', 'drei', 'vier'][lauf.versuche] + ' Versuche.'); hinweisUhr = 7;
 }
 const ZEIT = (s) => `${s / 60 | 0}:${String(s % 60 | 0).padStart(2, '0')}`;
 function schluss(gewonnen) {
-  spiel.zustand = 'ende'; ein.an = false; leeren(); document.body.classList.remove('spielt'); ton.schleife('jagd', 0); ton.schleife('schleif', 0); $('schwarz').className = ''; $('ende').classList.toggle('frei', gewonnen); $('ende-titel').textContent = gewonnen ? 'Entkommen' : 'Er behält dich'; $('ende-text').textContent = gewonnen ? `Zeit ${ZEIT(lauf.zeit)}, ${4 - lauf.versuche}. Versuch, Gegner ${({ leicht: 'ruhig', normal: 'normal', schwer: 'scharf' })[E.schwer]}. Beim nächsten Mal liegt alles woanders.` : 'Drei Versuche, drei Mal hat er dich gefunden. Beim nächsten Mal liegt alles woanders.'; zeige('ende');
+  spiel.zustand = 'ende'; ein.an = false; leeren(); document.body.classList.remove('spielt'); ton.schleife('jagd', 0); ton.schleife('schleif', 0); $('schwarz').className = ''; $('ende').classList.toggle('frei', gewonnen); $('ende-titel').textContent = gewonnen ? 'Entkommen' : 'Er behält dich'; $('ende-text').textContent = gewonnen ? `Zeit ${ZEIT(lauf.zeit)}, ${lauf.nummer}. Versuch, Gegner ${({ leicht: 'ruhig', normal: 'normal', schwer: 'scharf' })[E.schwer]}. Beim nächsten Mal liegt alles woanders.` : 'Er hat dich jedes Mal gefunden. Beim nächsten Mal liegt alles woanders.'; zeige('ende');
 }
 
 // ---------- Bild ----------

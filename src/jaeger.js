@@ -1,14 +1,14 @@
 // Der Verfolger: streift, hört, sucht, jagt. Sieht nur, was wirklich in seiner Blicklinie liegt; hört nach Lautstärke und Entfernung und geht dann ungefähr dorthin.
-import { GRENZE } from './raum.js?v=0.2.0';
+import { GRENZE } from './raum.js?v=0.3.0';
 const klemm = (x, a, b) => Math.min(b, Math.max(a, x)), winkel = (a) => Math.atan2(Math.sin(a), Math.cos(a)), zufall = (a, b) => a + Math.random() * (b - a);
-// sicht, gehör = Reichweite; merk = Sekunden, bis er einen in der Nähe erkennt; suche = Sekunden; drang = wie oft er in die Nähe kommt
-export const STUFEN = { leicht: { sicht: 7, ohr: .7, merk: 1.1, suche: 9, drang: .25, bett: 0 }, normal: { sicht: 9.5, ohr: 1, merk: .65, suche: 15, drang: .42, bett: .15 }, schwer: { sicht: 12.5, ohr: 1.3, merk: .38, suche: 22, drang: .6, bett: .4 } };
+// sicht, gehör = Reichweite; merk = Sekunden, bis er einen in der Nähe erkennt; suche = Sekunden; drang = wie oft er in die Nähe kommt; schreck = so lange starrt er, bevor er losrennt
+export const STUFEN = { leicht: { versuche: 5, sicht: 6.5, ohr: .6, merk: 1.3, suche: 9, drang: .12, bett: 0, schreck: 1.1 }, normal: { versuche: 4, sicht: 8.5, ohr: .85, merk: .95, suche: 15, drang: .2, bett: .15, schreck: .7 }, schwer: { versuche: 3, sicht: 12.5, ohr: 1.3, merk: .38, suche: 22, drang: .45, bett: .4, schreck: .4 } };
 export const TEMPO = { langsam: .78, normal: 1, schnell: 1.2, albtraum: 1.42 };
 const V = { geht: 1.15, schaut: 1.75, jagt: 3.55 };
 export class Jaeger {
   /** melden(art, daten): stimme, tritt, lacht, tuer, faengt */
   constructor(raum, wege, tueren, melden) { this.raum = raum; this.wege = wege; this.tueren = tueren; this.melden = melden; this.r = .29; this.stufe = STUFEN.normal; this.flott = 1; this.setzen({ e: 1, x: 7.6, z: 5, gier: 0 }); }
-  setzen(p) { Object.assign(this, { e: p.e, x: p.x, z: p.z, gier: p.gier || 0, y: this.raum.boden(p.e, p.x, p.z), zustand: 'streift', weg: [], pause: 2, v: 0, strecke: 0, gesehen: 0, zuletzt: null, sucheBis: 0, uhr: 0, kopf: 0, stockt: 0, punkte: [], wegUhr: 0, ruhe: 0, sieht: false, redeUhr: 14, tief: 0, war: [], wartet: 0 }); }
+  setzen(p) { Object.assign(this, { e: p.e, x: p.x, z: p.z, gier: p.gier || 0, y: this.raum.boden(p.e, p.x, p.z), zustand: 'streift', weg: [], pause: 2, v: 0, strecke: 0, gesehen: 0, zuletzt: null, sucheBis: 0, uhr: 0, kopf: 0, stockt: 0, punkte: [], wegUhr: 0, ruhe: 0, sieht: false, redeUhr: 14, tief: 0, war: [], wartet: 0, schonung: 50 }); }
   get auge() { return { e: this.e, x: this.x, y: this.y + 1.92 - this.tief * .25, z: this.z }; }
   ort() { return { e: this.e, x: this.x, z: this.z }; }
   hin(p) { const w = p && this.wege.suche(this.ort(), p); if (!w) return false; this.weg = w; this.ziel = p; return true; }
@@ -27,13 +27,13 @@ export class Jaeger {
     this.gesehen = klemm(this.gesehen + (k ? k * dt / this.stufe.merk : -dt * .28), 0, this.zustand === 'jagt' ? 1.5 : 1.05); return k > 0;
   }
   wahlRaum(s) {
-    const R = this.raum.plan.raeume, nah = Math.random() < this.stufe.drang || this.ruhe > 50, l = Object.entries(R).filter(([n, r]) => !this.war.includes(n) && n !== this.raum.name(this.e, this.x, this.z) && (!nah || r.e === s.e)), q = l.length ? l : Object.entries(R);
+    const R = this.raum.plan.raeume, schont = this.schonung > 0, nah = !schont && (Math.random() < this.stufe.drang || this.ruhe > 75), l = Object.entries(R).filter(([n, r]) => !(schont && r.e === s.e) && !this.war.includes(n) && n !== this.raum.name(this.e, this.x, this.z) && (!nah || r.e === s.e)), q = l.length ? l : Object.entries(R);
     const g = q.map(([, r]) => { const d = Math.hypot((r.x[0] + r.x[1]) / 2 - this.x, (r.z[0] + r.z[1]) / 2 - this.z) + Math.abs(r.e - this.e) * 7, ds = Math.hypot((r.x[0] + r.x[1]) / 2 - s.x, (r.z[0] + r.z[1]) / 2 - s.z); return 1 / (3 + d) * (nah ? 1 / (1 + ds * .4) : 1); }); let z = Math.random() * g.reduce((a, b) => a + b, 0), i = 0; while (i < g.length - 1 && (z -= g[i]) > 0) i++; const n = q[i][0]; this.war.push(n); if (this.war.length > 5) this.war.shift(); return n;
   }
   /** ein Schritt. s = Spieler, licht = Taschenlampe an */
   tick(dt, s, licht) {
-    if (this.aus) return; this.uhr += dt; this.redeUhr -= dt; const sieht = this.sieht = this.sehen(dt, s, licht); this.ruhe = sieht || this.zustand !== 'streift' ? 0 : this.ruhe + dt;
-    if (sieht && this.gesehen >= 1 && this.zustand !== 'jagt') { this.zustand = 'jagt'; this.pause = .28; this.gesehen = 1.5; this.wegUhr = 0; this.melden('jagd'); }
+    if (this.aus) return; this.uhr += dt; this.redeUhr -= dt; this.schonung -= dt; const sieht = this.sieht = this.sehen(dt, s, licht); this.ruhe = sieht || this.zustand !== 'streift' ? 0 : this.ruhe + dt;
+    if (sieht && this.gesehen >= 1 && this.zustand !== 'jagt') { this.zustand = 'jagt'; this.pause = this.stufe.schreck; this.v = 0; this.gesehen = 1.5; this.wegUhr = 0; this.melden('jagd'); }
     let v = 0; const St = this.stufe;
     if (this.zustand === 'jagt') {
       if (sieht || this.linie && this.abstand < 3) { this.zuletzt = { e: s.e, x: s.x, z: s.z, vx: s.vx, vz: s.vz, t: this.uhr }; }
@@ -50,7 +50,7 @@ export class Jaeger {
     this.gehen(dt, v);
     // unter dem Bett nachsehen
     if (this.zustand === 'sucht' && this.pause > 1 && !this.geprueft && s.tief > .5 && this.abstand < 1.7) { this.geprueft = true; if (Math.random() < St.bett) this.gesehen = 1.05; } if (this.pause <= 0) this.geprueft = false;
-    const dy = Math.abs(s.y - this.y); if (!this.zahm && this.abstand < 1.02 && dy < 1 && this.zustand === 'jagt' && (this.linie || this.abstand < .7)) this.melden('faengt');
+    const dy = Math.abs(s.y - this.y); if (!this.zahm && this.abstand < 1.02 && dy < 1 && this.zustand === 'jagt' && this.pause <= 0 && (this.linie || this.abstand < .7)) this.melden('faengt');
   }
   suchPunkte(o) { const l = []; for (let i = 0; i < 40 && l.length < 4; i++) { const a = zufall(0, 6.28), d = zufall(1.2, 4.5), c = this.wege.nah(o.e, klemm(o.x + Math.cos(a) * d, .3, 12.9), klemm(o.z + Math.sin(a) * d, .3, 10.2), 6); if (c >= 0) { const p = this.wege.punkt(c); if (l.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > 1.3)) l.push(p); } } return l; }
   gehen(dt, soll) {

@@ -1,6 +1,6 @@
 // Das Haus: liest welt.bin (werkzeug/welt.py), baut je Raum und Oberfläche ein Netz. Licht ist vorberechnet, Glanz der Lampen kommt je Bildpunkt dazu.
 import * as THREE from 'three';
-import { look, FEIN } from './stoff.js?v=0.2.0';
+import { look, FEIN } from './stoff.js?v=0.3.0';
 
 const TEX = { dielen: 2, tapete: 2, putz: 2, keller: 2, beton: 1, estrich: 1, fliese: 1, schach: 1, holz: 1, holzd: 1, stoff: 1, metall: 1, pappe: 1, kohle: 1 };
 // Verstärkung der Farbe (neutrale Texturen liegen bei .5), Rauheit dazu, Metall, Stärke der Beule, Glanz der Umgebung

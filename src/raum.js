@@ -31,16 +31,17 @@ export class Raum {
   unter(x, z, r, e) { return this.kaesten[e].some((k) => k.u >= .5 && x > k.x0 - r && x < k.x1 + r && z > k.z0 - r && z < k.z1 + r); }
   static schnitt(ax, ay, az, dx, dy, dz, x0, y0, z0, x1, y1, z1) { let t0 = 0, t1 = 1; for (const [o, d, a, b] of [[ax, dx, x0, x1], [ay, dy, y0, y1], [az, dz, z0, z1]]) { if (Math.abs(d) < 1e-9) { if (o < a || o > b) return false; } else { const u = (a - o) / d, v = (b - o) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); } } return t0 < t1; }
   /** Sichtlinie zwischen a und b ({ e, x, y, z }): Wände, hohe Möbel, Türblätter. Zwischen Stockwerken nur durch das Treppenhaus */
-  frei(a, b, tueren = []) {
+  /** drin: Möbel, in denen b selbst liegt (Regal, Wanne), verdecken es nicht */
+  frei(a, b, tueren = [], drin = false) {
     if (a.e !== b.e) {
       if (Math.abs(a.e - b.e) > 1) return false; const u = a.e < b.e ? a : b, o = u === a ? b : a; if (u.z <= GRENZE || o.z > GRENZE) return false; const t = (u.z - GRENZE) / (u.z - o.z), x = u.x + (o.x - u.x) * t, y = u.y + (o.y - u.y) * t, H = o.e * this.plan.hoch; if (x < 5.62 || x > 6.78 || y < H - .3 || y > H + 2.2) return false;
       return this.strecke(u.e, u, { x, y, z: GRENZE + .03 }, tueren) && this.strecke(o.e, { x, y, z: GRENZE - .03 }, o, tueren);
     }
-    return this.strecke(a.e, a, b, tueren);
+    return this.strecke(a.e, a, b, tueren, drin);
   }
-  strecke(e, a, b, tueren) {
+  strecke(e, a, b, tueren, drin) {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, H = e * this.plan.hoch; for (const [x0, z0, x1, z1, steh] of this.waende[e]) if (Raum.schnitt(a.x, a.y, a.z, dx, dy, dz, x0, steh ? H + .92 : -99, z0, x1, 99, z1)) return false;
-    for (const k of this.kaesten[e]) if (Raum.schnitt(a.x, a.y, a.z, dx, dy, dz, k.x0 + .04, H + k.u, k.z0 + .04, k.x1 - .04, H + k.o, k.z1 - .04)) return false;
+    for (const k of this.kaesten[e]) if (!(drin && b.x > k.x0 - .1 && b.x < k.x1 + .1 && b.z > k.z0 - .1 && b.z < k.z1 + .1 && b.y > H + k.u - .1 && b.y < H + k.o + .05) && Raum.schnitt(a.x, a.y, a.z, dx, dy, dz, k.x0 + .04, H + k.u, k.z0 + .04, k.x1 - .04, H + k.o, k.z1 - .04)) return false;
     for (const t of tueren) { if (t.e !== e) continue; const [ex, ez] = t.punkt(t.breite), rx = ex - t.hx, rz = ez - t.hz, n = dx * rz - dz * rx; if (Math.abs(n) < 1e-9) continue; const px = t.hx - a.x, pz = t.hz - a.z, s = (px * rz - pz * rx) / n, q = (px * dz - pz * dx) / n; if (s > .001 && s < .999 && q > 0 && q < 1 && a.y + dy * s < H + t.hoehe) return false; }
     return true;
   }

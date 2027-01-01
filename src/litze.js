@@ -1,7 +1,7 @@
 // Litze: steht, atmet, zuckt; alle ~20 s eine Regung. Die Augen haben eigene Knochen und folgen dem Spieler.
 import * as THREE from 'three';
-import { gestalt } from './form.js?v=0.2.0';
-import { formStoff, neueProbe } from './stoff.js?v=0.2.0';
+import { gestalt } from './form.js?v=0.3.0';
+import { formStoff, neueProbe } from './stoff.js?v=0.3.0';
 
 const V = new THREE.Vector3(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), ZM = new THREE.Matrix4(), VORN = new THREE.Vector3(0, 0, 1);
 const weich = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };

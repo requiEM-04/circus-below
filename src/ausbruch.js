@@ -1,7 +1,7 @@
 // Was man zum Entkommen braucht: Haustür mit vier Sperren, Truhe, Safe, Sicherungskasten, Wäscheschacht. Fünf Verteilungen aus plan.saat.
 import * as THREE from 'three';
-import { gestalt } from './form.js?v=0.2.0';
-import { formStoff, neueProbe } from './stoff.js?v=0.2.0';
+import { gestalt } from './form.js?v=0.3.0';
+import { formStoff, neueProbe } from './stoff.js?v=0.3.0';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), w = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 export const NAMEN = { hausschluessel: 'Haustürschlüssel', truhenschluessel: 'Kleiner Schlüssel', brecheisen: 'Brecheisen', bolzenschneider: 'Bolzenschneider', sicherung: 'Sicherung', zettel: 'Zettel' };
 export const FORMEN = ['truhe', 'safe', 'kette', 'riegel', 'brett'];
@@ -37,7 +37,7 @@ export class Ausbruch {
   offen() { const s = this.stand; return [['Schlüssel', s.schloss], ['Bretter', s.brett0 && s.brett1], ['Kette', s.kette], ['Riegel', s.riegel]]; }
   bild(dt, proben, stark) {
     for (const t of this.teile) {
-      if (t.an && t.t < 1) { t.t = Math.min(1, t.t + dt / (t === this.riegel ? .4 : 1.2)); const e = w(t.t); if (t === this.truhe) t.k.deckel.rotation.x = -1.75 * e; if (t === this.safe) { t.k.griff.rotation.z = -1.2 * w(t.t * 3); t.k.rad.rotation.z = 2 * w(t.t * 2); t.k.tuer.rotation.y = -1.9 * w((t.t - .25) / .75); } if (t === this.riegel) t.k.bolzen.position.x = t.k.bolzen.userData.ruhe.x - .055 * e; }
+      if (t.an && t.t < 1) { t.t = Math.min(1, t.t + dt / (t === this.riegel ? .4 : 1.2)); const e = w(t.t); if (t === this.truhe) t.k.deckel.rotation.x = -1.15 * e; if (t === this.safe) { t.k.griff.rotation.z = -1.2 * w(t.t * 3); t.k.rad.rotation.z = 2 * w(t.t * 2); t.k.tuer.rotation.y = -1.9 * w((t.t - .25) / .75); } if (t === this.riegel) t.k.bolzen.position.x = t.k.bolzen.userData.ruhe.x - .055 * e; }
       if (t.fall) { const n = t.netz, f = t.fall, tief = .03; f.v += 9 * dt; n.position.y -= f.v * dt; n.position.z -= dt * .5; n.rotation.z += f.d * dt; n.rotation.x += dt * 2.4; if (n.position.y < tief) { n.position.y = tief; n.rotation.x = -Math.PI / 2; t.fall = null; this.melden('ton', [t === this.kette ? 'metall' : 'anschlag', n.position]); } }
       const p = t.netz.position; proben.setzen(t.probe, p.x + t.vor.x * .45, p.y + .5, p.z + t.vor.z * .45, 1, stark(p));
     }

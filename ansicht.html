@@ -23,11 +23,12 @@ button { font: inherit; color: inherit; min-height: 44px; padding: 8px 14px; bac
 <nav><button data-b="ganz" class="an">Ganz</button><button data-b="gesicht">Gesicht</button><button data-b="brust">Brust</button><button data-b="hand">Hand</button><button data-b="ruecken">Rücken</button><button data-r="1">Regung</button><button data-s="1" class="rot">Schreck</button></nav>
 <script type="module">
 import * as THREE from 'three';
-import { datei, formLesen } from './src/form.js?v=0.2.0';
-import { BLICK } from './src/stoff.js?v=0.2.0';
-import { Litze, REGUNGEN } from './src/litze.js?v=0.2.0';
-import { JUMPSCARES } from './src/jumpscares.js?v=0.2.0';
+import { datei, formLesen } from './src/form.js?v=0.3.0';
+import { BLICK } from './src/stoff.js?v=0.3.0';
+import { Litze, REGUNGEN } from './src/litze.js?v=0.3.0';
+import { JUMPSCARES } from './src/jumpscares.js?v=0.3.0';
 const c = document.getElementById('bild'), r = new THREE.WebGLRenderer({ canvas: c, antialias: true }), s = new THREE.Scene(), k = new THREE.PerspectiveCamera(34, 1, .02, 40); r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = 1.5; s.background = new THREE.Color(.012, .011, .013);
+const ART = Object.keys(JUMPSCARES); let nr = -1;
 const A = { ganz: [.35, .02, 4.3, 1.04, 0], gesicht: [.18, .02, 1.05, 1.98, 0], brust: [-.35, .02, 1.6, 1.46, 0], hand: [.9, .05, 1.35, .86, .32], ruecken: [2.8, .06, 3.4, 1.35, 0] }; let ist = [1.2, .1, 6.5, 1.1, 0], soll = A.ganz.slice(), schreck = 0, dreht = true;
 const boden = new THREE.Mesh(new THREE.CircleGeometry(2.6, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, vertexShader: 'varying vec2 p; void main(){ p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }', fragmentShader: 'varying vec2 p; void main(){ float d = length( p ); float s = smoothstep( .0, .5, length( p * vec2( 1., 1.3 ) ) ); gl_FragColor = vec4( vec3( .135, .125, .12 ) * ( .25 + .75 * s ), 1. - smoothstep( .5, 2.6, d ) ); }' })); s.add(boden);
 const licht = (f, i, x, y, z) => { const l = new THREE.PointLight(f, i, 0, 2); l.position.set(x, y, z); s.add(l); return l; }; licht(0xffdcb0, 19, 1.6, 3.2, 2.2); licht(0x7fb6ff, 14, -2.4, 2.2, -1.8); licht(0xff5a3a, 3, 2.2, .7, -1.6);
@@ -36,10 +37,10 @@ l.probe.uP0.value.set(.20, .185, .17); l.probe.uPx.value.set(.04, .03, .02); l.p
 const finger = new Map(); c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); finger.set(e.pointerId, [e.clientX, e.clientY]); dreht = false; }); for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, (e) => finger.delete(e.pointerId));
 c.addEventListener('pointermove', (e) => { const f = finger.get(e.pointerId); if (!f) return; const dx = e.clientX - f[0], dy = e.clientY - f[1], o = [...finger.entries()].find(([i]) => i !== e.pointerId); if (o) { const v = Math.hypot(f[0] - o[1][0], f[1] - o[1][1]), n = Math.hypot(e.clientX - o[1][0], e.clientY - o[1][1]); soll[2] = Math.min(8, Math.max(.6, soll[2] * v / Math.max(20, n))); soll[3] = Math.min(2.3, Math.max(0, soll[3] + dy * soll[2] * .0006)); } else { soll[0] -= dx * .008; soll[1] = Math.min(1.3, Math.max(-.25, soll[1] + dy * .006)); } f[0] = e.clientX; f[1] = e.clientY; });
 c.addEventListener('wheel', (e) => { e.preventDefault(); soll[2] = Math.min(8, Math.max(.6, soll[2] * Math.exp(e.deltaY * .001))); }, { passive: false }); for (const n of ['gesturestart', 'gesturechange']) document.addEventListener(n, (e) => e.preventDefault(), { passive: false });
-document.querySelector('nav').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.b) { soll = A[b.dataset.b].slice(); dreht = false; document.querySelectorAll('[data-b]').forEach((q) => q.classList.toggle('an', q === b)); } if (b.dataset.r) { const w = Object.keys(REGUNGEN).filter((n) => n !== l.letzte); l.regen(w[Math.random() * w.length | 0]); } if (b.dataset.s) schreck = .001; });
+document.querySelector('nav').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.b) { soll = A[b.dataset.b].slice(); dreht = false; document.querySelectorAll('[data-b]').forEach((q) => q.classList.toggle('an', q === b)); } if (b.dataset.r) { const w = Object.keys(REGUNGEN).filter((n) => n !== l.letzte); l.regen(w[Math.random() * w.length | 0]); } if (b.dataset.s) nr = (nr + 1) % ART.length, schreck = .001; });
 const groesse = () => { const d = Math.min(devicePixelRatio || 1, 2); r.setPixelRatio(d); r.setSize(innerWidth, innerHeight, false); BLICK.groesse.value.set(innerWidth * d, innerHeight * d); k.aspect = innerWidth / innerHeight; k.fov = k.aspect < .7 ? 40 : 34; k.updateProjectionMatrix(); }; addEventListener('resize', groesse); groesse();
 const ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches; let alt = 0; window.__bild = (dt) => { BLICK.zeit.value = (BLICK.zeit.value + dt) % 10; if (dreht && !ruhig) soll[0] += dt * .22; const w = 1 - Math.exp(-dt * 9); for (let i = 0; i < 5; i++) ist[i] += (soll[i] - ist[i]) * w; const [a, n, d, y, x] = ist; k.position.set(x + Math.sin(a) * Math.cos(n) * d, Math.max(.05, y + Math.sin(n) * d), Math.cos(a) * Math.cos(n) * d); k.lookAt(x, y, 0);
-  if (schreck) { schreck += dt; if (schreck > 2.7) schreck = 0; } l.bild(dt, k.position, schreck ? (q, kn) => JUMPSCARES.zugriff.pose(q, schreck, kn) : null); r.render(s, k); };
+  if (schreck) { schreck += dt; if (schreck > JUMPSCARES[ART[nr]].schwarz) schreck = 0; } l.bild(dt, k.position, schreck ? (q, kn) => JUMPSCARES[ART[nr]].pose(q, schreck, kn) : null); r.render(s, k); };
 requestAnimationFrame(function f(t) { requestAnimationFrame(f); if (!window.__halt) window.__bild(Math.min(.05, Math.max(.001, (t - alt) / 1000))); alt = t; });
 </script>
 </body>

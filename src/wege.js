@@ -1,5 +1,5 @@
 // Wegesuche für den Verfolger: Raster je Stockwerk, Treppen verbinden. Türen zählen als Weg, er macht sie selbst auf.
-import { Raum, GRENZE } from './raum.js?v=0.2.0';
+import { Raum, GRENZE } from './raum.js?v=0.3.0';
 const M = .15, NX = 88, NZ = 70, NE = 3, N = NX * NZ;
 export class Wege {
   constructor(raum, r = .29) {

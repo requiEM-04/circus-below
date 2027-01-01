@@ -1,6 +1,6 @@
 // Blut: auf dem Auge (läuft, tropft, fängt Licht) und als Lache, die über den Boden kriecht
 import * as THREE from 'three';
-import { BLICK } from './stoff.js?v=0.2.0';
+import { BLICK } from './stoff.js?v=0.3.0';
 
 const B = 768, H = 384, M = 2,  zufall = (a, b) => a + Math.random() * (b - a);
 const RAUSCH = `

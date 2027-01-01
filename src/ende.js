@@ -1,8 +1,8 @@
 // Nachspiel nach jedem Jumpscare: man liegt am Boden und sieht, was er mitgenommen hat
 import * as THREE from 'three';
-import { gestalt } from './form.js?v=0.2.0';
-import { formStoff } from './stoff.js?v=0.2.0';
-import { Lache } from './blut.js?v=0.2.0';
+import { gestalt } from './form.js?v=0.3.0';
+import { formStoff } from './stoff.js?v=0.3.0';
+import { Lache } from './blut.js?v=0.3.0';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), w = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 export const NACH = { dauer: 6.2, biss: 5.05 };
