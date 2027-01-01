@@ -1,7 +1,7 @@
 // Litze: steht, atmet, zuckt; alle ~20 s eine Regung. Die Augen haben eigene Knochen und folgen dem Spieler.
 import * as THREE from 'three';
-import { gestalt } from './form.js?v=0.1.1';
-import { formStoff, neueProbe } from './stoff.js?v=0.1.1';
+import { gestalt } from './form.js?v=0.2.0';
+import { formStoff, neueProbe } from './stoff.js?v=0.2.0';
 
 const V = new THREE.Vector3(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), ZM = new THREE.Matrix4(), VORN = new THREE.Vector3(0, 0, 1);
 const weich = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
@@ -17,15 +17,23 @@ export const REGUNGEN = {
 
 export class Litze {
   constructor(form) {
-    this.probe = neueProbe(); this.glut = { value: 1 }; this.stoff = formStoff(this.probe, { glut: this.glut }); Object.assign(this, gestalt(form, this.stoff));
+    this.probe = neueProbe(); this.glut = { value: 1 }; this.blut = { value: 0 }; this.stoff = formStoff(this.probe, { glut: this.glut, blut: this.blut }); Object.assign(this, gestalt(form, this.stoff));
     this.gruppe = new THREE.Group(); this.gruppe.add(this.netz); this.zeit = 0; this.naechste = 6; this.regung = null; this.letzte = ''; this.blickUhr = 0; this.blickZiel = new THREE.Vector3(0, 1.6, 3); this.streu = {}; this.schreck = 0;
     this.d = Object.fromEntries(Object.keys(this.k).map((n) => [n, { x: 0, y: 0, z: 0 }])); this.augen = Object.keys(this.k).filter((n) => n.startsWith('auge')); this.augen.forEach((n) => { this.streu[n] = { x: 0, y: 0, uhr: Math.random() * 3, frei: 0 }; });
     this.netz.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), 1.6); this.netz.frustumCulled = true; this.netz.boundingSphere = this.netz.geometry.boundingSphere;
   }
+  // ---------- Beine: Fuß auf einen Punkt stellen, das Knie findet sich selbst ----------
+  /** Hüfte aus der Ruhelage schieben und neigen */
+  huefte(x, y, z, neig = 0) { const h = this.k.huefte; h.position.copy(h.userData.ruhe); h.position.x += x; h.position.y += y; h.position.z += z; this.d.huefte.x = neig; this.hy = y; this.hz = z; }
+  /** Knöchelhöhe y, Abstand z nach vorn (beides im Raum der Figur), fuß = Neigung der Sohle */
+  fuss(s, y, z, neig = 0) {
+    const L1 = .4925, L2 = .4866, n = this.d.huefte.x, oy = .04 * Math.cos(n), oz = -.04 * Math.sin(n), ty = y - (1.10 + this.hy - oy), tz = z - (this.hz + oz), D = Math.min(L1 + L2 - .002, Math.max(.16, Math.hypot(ty, tz))), psi = Math.atan2(tz, -ty), al = Math.acos(Math.min(1, Math.max(-1, (L1 * L1 + D * D - L2 * L2) / (2 * L1 * D)))), a1 = psi + al, kx = L1 * Math.sin(a1), ky = -L1 * Math.cos(a1), a2 = Math.atan2(D * Math.sin(psi) - kx, -(-D * Math.cos(psi) - ky)), b = -(a1 - .1017) , c = -(a2 + .1651);
+    this.d['bein' + s].x = b - n; this.d['bein' + s].z = 0; this.d['wade' + s].x = c - b; this.d['fuss' + s].x = neig - c;
+  }
   regen(name) { this.regung = { name, t: 0 }; this.letzte = name; this.beiTon && this.beiTon(REGUNGEN[name].ton); }
   /** ziel = Punkt in der Welt, den die Augen suchen. pose(d, t) kann alles überschreiben (Jumpscares) */
   bild(dt, ziel, pose) {
-    const t = this.zeit += dt, d = this.d, k = this.k; for (const n in d) d[n].x = d[n].y = d[n].z = 0; k.armL.position.copy(k.armL.userData.ruhe); k.armR.position.copy(k.armR.userData.ruhe);
+    const t = this.zeit += dt, d = this.d, k = this.k; for (const n in d) d[n].x = d[n].y = d[n].z = 0; k.huefte.position.copy(k.huefte.userData.ruhe); k.armL.position.copy(k.armL.userData.ruhe); k.armR.position.copy(k.armR.userData.ruhe);
     // Stehen: Atem, Gewicht verlagern, feines Zittern in den Kabeln
     const atem = Math.sin(t * 1.15), wieg = Math.sin(t * .37) + .5 * Math.sin(t * .61 + 1);
     d.bauch.x += .10 + atem * .012; d.brust.x += .13 - atem * .022; d.hals.x -= .10; d.kopf.x += -.02 + atem * .012 + .02 * Math.sin(t * .5);

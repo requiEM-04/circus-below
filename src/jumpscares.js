@@ -7,7 +7,8 @@ export const JUMPSCARES = {
   // Er reißt den Kopf herum, packt zu, schreit einem ins Gesicht und beißt
   zugriff: {
     dauer: 5.2, schwarz: 2.62,
-    ton: [[0, 'knarz', 1, 1.5], [.42, 'schlag', 1], [.44, 'schrei', 1], [.95, 'zuck', .8], [1.42, 'schlag', .55, 1.3], [2.44, 'biss', 1], [2.62, 'biss', .7, .7], [3.7, 'schelle', .5, .8], [4.4, 'schelle', .3, .7]],
+    spritz: [[.62, .12, .2, .35], [1.45, .86, .7, .4], [2.45, .5, .52, 1.7], [2.55, .3, .4, 1.1]],
+    ton: [[0, 'knarz', 1, 1.5], [.42, 'schlag', 1], [.44, 'schrei', 1], [.95, 'zuck', .8], [1.42, 'schlag', .55, 1.3], [2.44, 'biss', 1], [2.62, 'biss', .7, .7]],
     dunkel: (t) => t < .42 ? .55 * w(t / .1) : 0, rot: (t) => t < .42 ? 0 : .25 + .55 * w((t - 1.5) / .9), blitz: (t) => t > .42 && t < 2.62 ? (Math.sin(t * 71) > .1 ? 1 : 0) : 0,
     kamera(t) {
       if (t < .42) return { nah: 1.0 - .12 * w(t / .4), hoch: .10, seite: 0, neig: -.25 * w((t - .1) / .06), wackel: 0 };

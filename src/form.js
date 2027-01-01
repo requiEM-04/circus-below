@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 /** Datei holen; die Vorschau (werkzeug/vorschau.py) legt die Dateien stattdessen als Base64 in window.__DATEIEN */
 export async function datei(n, art) {
-  const e = window.__DATEIEN && window.__DATEIEN[n], r = e ? new Response(Uint8Array.from(atob(e), (c) => c.charCodeAt(0)), { headers: { 'Content-Type': n.endsWith('webp') ? 'image/webp' : 'application/octet-stream' } }) : await fetch('assets/' + n + '?v=0.1.1');
+  const e = window.__DATEIEN && window.__DATEIEN[n], r = e ? new Response(Uint8Array.from(atob(e), (c) => c.charCodeAt(0)), { headers: { 'Content-Type': n.endsWith('webp') ? 'image/webp' : 'application/octet-stream' } }) : await fetch('assets/' + n + '?v=0.2.0');
   if (!r.ok) throw new Error(n + ' fehlt'); return r[art]();
 }
 

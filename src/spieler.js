@@ -11,6 +11,7 @@ export class Spieler {
     const L = Math.min(1, Math.hypot(mx, mz)); this.rennt = will && L > .5 && mz < -.35 && this.tief < .1 && !this.leer && brems === 1;
     if (this.rennt) { this.kraft -= dt / SP.ausdauer; this.pause = .7; if (this.kraft <= 0) { this.kraft = 0; this.leer = true; this.ereignisse.push('ausser'); } } else if ((this.pause -= dt) <= 0) { this.kraft = Math.min(1, this.kraft + dt / SP.erholen); if (this.kraft > .3) this.leer = false; }
     const tempo = (this.rennt ? SP.rennen : SP.gehen + (SP.kriechen - SP.gehen) * this.tief) * brems * (mz > .3 ? .8 : 1), s = Math.sin(this.gier), c = Math.cos(this.gier), wx = (mx * c + mz * s) * tempo, wz = (-mx * s + mz * c) * tempo, k = 1 - Math.exp(-dt * (this.rennt ? 6.5 : L > .01 ? 10 : 13));
+    this.wx = wx; this.wz = wz; // gewollter Weg: zieht oder drückt eine gehaltene Tür
     this.vx += (wx - this.vx) * k; this.vz += (wz - this.vz) * k; if (L < .01 && Math.hypot(this.vx, this.vz) < .03) this.vx = this.vz = 0;
     const ax = this.x, az = this.z, p = { x: ax + this.vx * dt, z: az + this.vz * dt }, unterwegs = this.tief > .6;
     this.raum.schieben(p, this.r, unterwegs);

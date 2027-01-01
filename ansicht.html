@@ -23,10 +23,10 @@ button { font: inherit; color: inherit; min-height: 44px; padding: 8px 14px; bac
 <nav><button data-b="ganz" class="an">Ganz</button><button data-b="gesicht">Gesicht</button><button data-b="brust">Brust</button><button data-b="hand">Hand</button><button data-b="ruecken">Rücken</button><button data-r="1">Regung</button><button data-s="1" class="rot">Schreck</button></nav>
 <script type="module">
 import * as THREE from 'three';
-import { datei, formLesen } from './src/form.js?v=0.1.1';
-import { BLICK } from './src/stoff.js?v=0.1.1';
-import { Litze, REGUNGEN } from './src/litze.js?v=0.1.1';
-import { JUMPSCARES } from './src/jumpscares.js?v=0.1.1';
+import { datei, formLesen } from './src/form.js?v=0.2.0';
+import { BLICK } from './src/stoff.js?v=0.2.0';
+import { Litze, REGUNGEN } from './src/litze.js?v=0.2.0';
+import { JUMPSCARES } from './src/jumpscares.js?v=0.2.0';
 const c = document.getElementById('bild'), r = new THREE.WebGLRenderer({ canvas: c, antialias: true }), s = new THREE.Scene(), k = new THREE.PerspectiveCamera(34, 1, .02, 40); r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = 1.5; s.background = new THREE.Color(.012, .011, .013);
 const A = { ganz: [.35, .02, 4.3, 1.04, 0], gesicht: [.18, .02, 1.05, 1.98, 0], brust: [-.35, .02, 1.6, 1.46, 0], hand: [.9, .05, 1.35, .86, .32], ruecken: [2.8, .06, 3.4, 1.35, 0] }; let ist = [1.2, .1, 6.5, 1.1, 0], soll = A.ganz.slice(), schreck = 0, dreht = true;
 const boden = new THREE.Mesh(new THREE.CircleGeometry(2.6, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, vertexShader: 'varying vec2 p; void main(){ p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }', fragmentShader: 'varying vec2 p; void main(){ float d = length( p ); float s = smoothstep( .0, .5, length( p * vec2( 1., 1.3 ) ) ); gl_FragColor = vec4( vec3( .135, .125, .12 ) * ( .25 + .75 * s ), 1. - smoothstep( .5, 2.6, d ) ); }' })); s.add(boden);

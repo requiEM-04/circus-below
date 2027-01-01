@@ -1,51 +1,57 @@
-// Der eigene Körper: rechte Hand (immer im Bild, greift an Türen und Dinge) und Beine beim Blick nach unten
+// Der eigene Körper: rechte Hand (kommt nur zum Greifen ins Bild) und Beine beim Blick nach unten
 import * as THREE from 'three';
-import { gestalt } from './form.js?v=0.1.1';
-import { formStoff, neueProbe } from './stoff.js?v=0.1.1';
+import { gestalt } from './form.js?v=0.2.0';
+import { formStoff, neueProbe } from './stoff.js?v=0.2.0';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z), M = new THREE.Matrix4(), A = v3(), B = v3(), C = v3(), D = v3(), Q = new THREE.Quaternion(), P = new THREE.Quaternion();
 /** Drehung aus Fingerrichtung f und Handrücken b */
 function lage(f, b, q = new THREE.Quaternion()) { A.copy(f).normalize(); C.copy(b).addScaledVector(A, -b.dot(A)).normalize(); B.crossVectors(A, C); return q.setFromRotationMatrix(M.makeBasis(B, A, C)); }
 const weich = (x) => x * x * (3 - 2 * x);
 const FINGER = ['zeige', 'mittel', 'ring', 'klein'];
-// Fingerhaltung: [Grund, Mitte, Spitze] Beugung je Finger, dazu Daumen [x, y, Mitte]
-const H = {
-  ruhe: { f: [[.22, .38, .24], [.32, .46, .30], [.42, .52, .34], [.50, .56, .36]], d: [-.15, .15, -.18], s: 0 },
-  greif: { f: [[-.12, .22, .15], [-.10, .24, .15], [-.08, .26, .16], [-.06, .30, .18]], d: [.12, -.18, 0], s: .7 },
-  faust: { f: [[.62, 1.12, .62], [.66, 1.16, .64], [.70, 1.18, .66], [.72, 1.18, .66]], d: [-.55, .45, -.45], s: 0 },
-  halten: { f: [[.55, .92, .5], [.62, 1.0, .55], [.70, 1.06, .58], [.76, 1.08, .58]], d: [-.62, .38, -.35], s: 0 },
-  boden: { f: [[-.05, .12, .06], [-.05, .12, .06], [-.05, .12, .06], [-.05, .14, .08]], d: [.08, -.15, 0], s: .9 },
+// Fingerhaltung: [Grund, Mitte, Spitze] Beugung je Finger, dazu Daumen [x, y, z, Mitte]; s = Spreizen
+export const H = {
+  ruhe: { f: [[.22, .38, .24], [.32, .46, .30], [.42, .52, .34], [.50, .56, .36]], d: [-.15, -.25, 0, -.18], s: 0 },
+  greif: { f: [[.10, .30, .2], [.06, .30, .2], [.08, .34, .2], [.14, .40, .24]], d: [.05, -.20, .10, -.05], s: .7 },
+  faust: { f: [[1.02, 1.28, .70], [1.08, 1.32, .72], [1.12, 1.34, .74], [1.14, 1.32, .74]], d: [-.20, -1.05, -.35, -.55], s: 0 },
+  halten: { f: [[.62, .86, .5], [.68, .92, .55], [.74, .98, .58], [.80, 1.0, .58]], d: [-.25, -1.0, -.15, -.35], s: 0 },
 };
-const RUHE = { o: v3(.165, -.185, -.33), q: lage(v3(-.24, .30, -1), v3(-.10, 1, .42)) }, HALT = { o: v3(.150, -.170, -.35), q: lage(v3(-.62, .62, -.55), v3(.62, .40, .62)) }, BODEN = { o: v3(.17, -.385, -.62), q: lage(v3(-.10, .02, -1), v3(0, 1, .10)) };
+const WEG = { o: v3(.34, -.62, -.20), q: lage(v3(-.15, .55, -.8), v3(-.1, .8, .55)) };
+// Einpacken: kurzer Schwung von rechts nach links, Handrücken zum Auge, am Ende taucht die Hand links unten weg. [Zeit, Ort, Fingerrichtung, Handrücken]
+const SCHWUNG = [[0, v3(.36, -.34, -.34), v3(-.25, .35, -.9), v3(.15, .8, .55)], [.16, v3(.235, -.165, -.44), v3(-.45, .22, -.85), v3(.25, .75, .60)], [.32, v3(.055, -.150, -.43), v3(-.80, .12, -.60), v3(.30, .62, .72)], [.48, v3(-.10, -.215, -.36), v3(-.93, -.12, -.25), v3(.10, .55, .82)], [.66, v3(-.20, -.46, -.25), v3(-.85, -.5, .05), v3(-.2, .5, .84)]].map(([t, o, f, b]) => ({ t, o, q: lage(f, b) }));
+export const PACKZEIT = .66, GREIFZEIT = .27;
 
 export class Hand {
   constructor(form, kamera) {
-    this.probe = neueProbe(); Object.assign(this, gestalt(form, formStoff(this.probe, { mat: { transparent: true } }))); this.kamera = kamera; kamera.add(this.netz); this.netz.renderOrder = 10; this.frei = true;
-    this.netz.onBeforeRender = (r) => { if (this.frei) r.clearDepth(); }; // sticht nie durch Wände; beim Greifen gilt die echte Tiefe
-    this.o = RUHE.o.clone(); this.q = RUHE.q.clone(); this.haltung = JSON.parse(JSON.stringify(H.ruhe)); this.griffZeit = 0; this.art = null; this.ding = null; this.t = 0;
-    this.traeger = new THREE.Group(); this.k.hand.add(this.traeger);
+    this.probe = neueProbe(); Object.assign(this, gestalt(form, formStoff(this.probe, { haut: true, mat: { transparent: true } }))); this.kamera = kamera; kamera.add(this.netz); this.netz.renderOrder = 10;
+    this.netz.onBeforeRender = (r) => r.clearDepth(); // sticht nie durch Wände
+    this.o = WEG.o.clone(); this.q = WEG.q.clone(); this.haltung = JSON.parse(JSON.stringify(H.ruhe)); this.griffZeit = 0; this.art = null; this.packt = null; this.t = 0; this.netz.visible = false;
+    this.traeger = new THREE.Group(); this.traeger.position.set(-.004, .072, -.036); this.k.hand.add(this.traeger);
   }
-  /** Weltpunkt und Ausrichtung, zu denen die Hand soll. art: 'tuer' | 'ding' */
+  /** Weltpunkt und Ausrichtung, zu denen die Hand soll */
   hin(art, welt, finger, ruecken, haltung) { this.art = art; this.wo = { p: welt, f: finger, b: ruecken, h: haltung }; }
   los() { this.art = null; }
+  packen() { this.packt = { t: 0 }; this.art = null; }
   bild(dt, s, w) {
-    this.t += dt; const an = this.art ? 1 : 0; this.griffZeit = Math.min(1, Math.max(0, this.griffZeit + (an ? dt / .17 : -dt / .24))); const g = weich(this.griffZeit), kr = weich(s.tief);
-    // Ruhelage: Atem, Schrittpendel, Trägheit beim Umsehen
-    const takt = s.weg / s.schritt * Math.PI, st = Math.min(1, s.tempo / 2.2) * (s.rennt ? 1.9 : 1) * w; const basis = this.ding ? HALT : RUHE; D.copy(basis.o); Q.copy(basis.q);
-    D.x += Math.sin(takt) * .010 * st; D.y += -Math.abs(Math.cos(takt)) * .010 * st + Math.sin(this.t * 1.3) * .0025; if (s.rennt) { D.z += .03 + Math.sin(takt) * .035; D.y += .015; D.x -= .02; }
-    this.zx = (this.zx || 0) + (Math.max(-.035, Math.min(.035, (s.dGier || 0) * .5)) - (this.zx || 0)) * Math.min(1, dt * 9); this.zy = (this.zy || 0) + (Math.max(-.03, Math.min(.03, -(s.dNick || 0) * .5)) - (this.zy || 0)) * Math.min(1, dt * 9); D.x += this.zx; D.y += this.zy;
-    if (kr > 0 && !this.ding) { const c = s.weg / s.schritt * Math.PI, heb = Math.max(0, Math.sin(c)) * Math.min(1, s.tempo * 2); C.copy(BODEN.o); C.z += -.05 - Math.cos(c) * .085 * Math.min(1, s.tempo * 2); C.y += heb * .055; D.lerp(C, kr); Q.slerp(BODEN.q, kr); }
-    let ziel = this.ding ? H.halten : H.ruhe, zh = kr > .5 && !this.ding ? H.boden : ziel;
-    if (this.wo && g > 0) { // Weltlage in Kameralage umrechnen
-      A.copy(this.wo.p); this.kamera.worldToLocal(A); const p = A.clone(); this.kamera.getWorldQuaternion(P).invert(); const f = this.wo.f.clone().applyQuaternion(P), b = this.wo.b.clone().applyQuaternion(P), q = lage(f, b); p.addScaledVector(f.normalize(), -.088); D.lerp(p, g); Q.slerp(q, g);
-      if (an) zh = this.griffZeit > .72 ? H[this.wo.h] : H.greif;
+    this.t += dt; let zh = H.ruhe, weich_ = 17;
+    if (this.packt) {
+      const t = this.packt.t += dt; let i = 0; while (i < SCHWUNG.length - 2 && t > SCHWUNG[i + 1].t) i++; const a = SCHWUNG[i], b = SCHWUNG[i + 1], c = Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))), vor = SCHWUNG[i - 1] || a, nach = SCHWUNG[i + 2] || b;
+      // runde Bahn durch die Stützpunkte
+      for (const x of ['x', 'y', 'z']) { const p0 = vor.o[x], p1 = a.o[x], p2 = b.o[x], p3 = nach.o[x]; this.o[x] = .5 * (2 * p1 + (p2 - p0) * c + (2 * p0 - 5 * p1 + 4 * p2 - p3) * c * c + (3 * p1 - p0 - 3 * p2 + p3) * c * c * c); } this.q.copy(a.q).slerp(b.q, c);
+      zh = t < GREIFZEIT - .07 ? H.greif : H.halten; weich_ = 24; this.netz.visible = t < PACKZEIT; if (t >= PACKZEIT) { this.packt = null; this.griffZeit = 0; }
+    } else {
+      this.griffZeit = Math.min(1, Math.max(0, this.griffZeit + (this.art ? dt / .20 : -dt / .24))); const g = weich(this.griffZeit); this.netz.visible = this.griffZeit > 0; D.copy(WEG.o); Q.copy(WEG.q);
+      if (this.wo && g > 0) { // Weltlage in Kameralage umrechnen; der Arm bleibt so lang, wie ein Arm ist
+        A.copy(this.wo.p); this.kamera.worldToLocal(A); const p = A.clone(); this.kamera.getWorldQuaternion(P).invert(); const f = this.wo.f.clone().applyQuaternion(P), b = this.wo.b.clone().applyQuaternion(P), q = lage(f, b); const l = p.length(); if (l > .66) p.multiplyScalar(.66 / l); p.addScaledVector(f.normalize(), -.080); D.lerp(p, g); Q.slerp(q, g); zh = this.art && this.griffZeit < .7 ? H.greif : H[this.wo.h];
+        const takt = s.weg / s.schritt * Math.PI, st = Math.min(1, s.tempo / 2.2) * w; D.y -= Math.abs(Math.cos(takt)) * .006 * st;
+      }
+      this.o.copy(D); this.q.copy(Q);
     }
-    const k = this.griffZeit > 0 ? 1 : 1 - Math.exp(-dt * 16); this.o.lerp(D, k); this.q.slerp(Q, k); this.frei = !(this.art === 'tuer' && g > .8) && !this.imWeg;
-    const kf = 1 - Math.exp(-dt * 17), h = this.haltung; h.s += (zh.s - h.s) * kf;
-    FINGER.forEach((n, i) => { for (let j = 0; j < 3; j++) { h.f[i][j] += (zh.f[i][j] - h.f[i][j]) * kf; this.k[n + j].rotation.x = -h.f[i][j] - (an ? 0 : Math.sin(this.t * (.8 + i * .17) + i * 2) * .025); } this.k[n + 0].rotation.z = h.s * (.12 - i * .085); });
-    for (let j = 0; j < 3; j++) h.d[j] += (zh.d[j] - h.d[j]) * kf; this.k.daumen0.rotation.set(h.d[0], h.d[1], 0); this.k.daumen1.rotation.x = h.d[2]; this.k.daumen2.rotation.x = h.d[2] * .9;
+    if (!this.netz.visible) return;
+    const kf = 1 - Math.exp(-dt * weich_), h = this.haltung; h.s += (zh.s - h.s) * kf;
+    FINGER.forEach((n, i) => { for (let j = 0; j < 3; j++) { h.f[i][j] += (zh.f[i][j] - h.f[i][j]) * kf; this.k[n + j].rotation.x = -h.f[i][j]; } this.k[n + '0'].rotation.z = h.s * (.12 - i * .085); });
+    for (let j = 0; j < 4; j++) h.d[j] += (zh.d[j] - h.d[j]) * kf; this.k.daumen0.rotation.set(h.d[0], h.d[1], h.d[2]); this.k.daumen1.rotation.x = h.d[3]; this.k.daumen2.rotation.x = h.d[3] * .9;
     // Unterarm zeigt zum Ellbogen, die Hand dreht sich im Handgelenk
-    this.netz.position.copy(this.o); C.set(.27 + .03 * g, -.47 + .03 * g, .10 + .22 * g).lerp(A.set(.33, -.30, -.05), kr); C.subVectors(this.o, C).normalize(); lage(C.clone(), v3(-.1, .6, .8), P); this.k.arm.quaternion.copy(P); this.k.hand.quaternion.copy(P.invert().multiply(this.q)); this.k.ellbogen.position.y = -.25 - Math.max(0, this.o.length() - .36); // Ärmel reicht immer bis aus dem Bild
+    this.netz.position.copy(this.o); C.set(.30, -.46, .06); if (this.packt) C.x += Math.min(0, this.o.x) * .6; C.subVectors(this.o, C).normalize(); lage(C.clone(), v3(-.1, .6, .8), P); this.k.arm.quaternion.copy(P); this.k.hand.quaternion.copy(P.invert().multiply(this.q)); this.k.ellbogen.position.y = -.25 - Math.max(0, this.o.length() - .36); // Ärmel reicht immer bis aus dem Bild
   }
 }
 

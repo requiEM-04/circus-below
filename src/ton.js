@@ -1,5 +1,5 @@
 // Töne: alles per Code erzeugt, keine Dateien. Raumhall, Richtung, Begrenzer.
-import { E } from './einstellungen.js?v=0.1.1';
+import { E } from './einstellungen.js?v=0.2.0';
 
 const SR = 44100;
 
@@ -49,6 +49,23 @@ const neu = (sek) => new Float32Array(Math.floor(sek * SR));
 // Holz, das hängt und löst: viele kleine Rucke durch schmale Resonanzen
 function knarren(sek, seed, f0, f1, rate) { const n = Math.floor(sek * SR), p = new Float32Array(n), r = rng(seed); let t = 0; while (t < n) { p[t | 0] = .5 + .5 * Math.abs(r()); t += SR / (rate * (1 + .8 * Math.sin(t / n * 5 + seed)) * (1 + .35 * r())); } const o = new Float32Array(n); for (const [f, q, g] of [[f0, 14, 1], [f1, 18, .8], [f0 * 2.7, 22, .5], [f1 * 3.1, 20, .25]]) dazu(o, biquad('bp', f, q)(p), g); for (let i = 0; i < n; i++) o[i] *= Math.sin(Math.PI * i / n) ** .6; return normal(o, .8); }
 
+// Stimme: Stimmbänder (Sägezahn mit Zittern) und Hauch durch drei wandernde Resonanzen, danach ein kaputter kleiner Lautsprecher
+// Laut = [Dauer, f0, [F1, F2, F3], Stimme, Hauch, Lautheit]; zwischen den Lauten wird weich übergeblendet
+function stimme(laute, seed, o = {}) {
+  const ges = laute.reduce((a, l) => a + l[0], 0), n = Math.floor((ges + .25) * SR), a = new Float32Array(n), r = rng(seed), z = [0, 0, 0, 0, 0, 0]; let ph = 0, ph2 = 0, w = 0, k = 0, t0 = 0, F = [...laute[0][2]], f0 = laute[0][1], st = 0, ha = 0, g = 0, zi = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / SR; while (k < laute.length - 1 && t > t0 + laute[k][0]) t0 += laute[k++][0]; const l = laute[k], ende = t > ges, e = 1 - Math.exp(-1 / (SR * (o.traeg || .018))), e2 = 1 - Math.exp(-1 / (SR * .007));
+    for (let q = 0; q < 3; q++) F[q] += (l[2][q] * (o.groesse || 1) - F[q]) * e; f0 += (l[1] * (o.hoehe || 1) - f0) * e; st += ((ende ? 0 : l[3]) - st) * e2; ha += ((ende ? 0 : l[4]) - ha) * e2; g += ((ende ? 0 : l[5]) - g) * e2;
+    w = r(); zi += (w - zi) * .004; const f = f0 * (1 + zi * 1.6 + .02 * Math.sin(t * 38)); ph = (ph + f / SR) % 1; ph2 = (ph2 + f * .5035 / SR) % 1; const q0 = ((1 - ph) ** 3 - .25) * 1.4 + ((1 - ph2) ** 3 - .25) * (o.rau ?? .7), x = q0 * st + w * ha * .5; let y = 0;
+    for (let q = 0; q < 3; q++) { const fr = 2 * Math.sin(Math.PI * Math.min(F[q], 7000) / SR), d = [.10, .09, .10][q]; z[q * 2] += fr * z[q * 2 + 1]; const hp = x - z[q * 2] - d * z[q * 2 + 1]; z[q * 2 + 1] += fr * hp; y += z[q * 2 + 1] * [1, .75, .45][q]; }
+    a[i] = y * g;
+  }
+  normal(a, 1); let b = biquad('hp', 330)(biquad('lp', 3600)(saettigen(a, o.zerr || 2.2))); b = biquad('pk', 1900, 2.2, 7)(b); const d = new Float32Array(n), R = rng(seed + 5); let aus = 0;
+  for (let i = 0; i < n; i++) { const t = i / SR; if (R() > .99994) aus = 500 + Math.abs(R()) * 900; aus--; d[i] = (Math.round(b[i] * 40) / 40 * .55 + b[i] * .45) * (.86 + .14 * Math.sin(2 * Math.PI * 47 * t)) * (aus > 0 ? .25 : 1); } return weichEnde(normal(d, .8), 60);
+}
+const A_ = [780, 1250, 2500], E_ = [520, 1750, 2500], I_ = [310, 2150, 2900], O_ = [480, 850, 2400], U_ = [330, 750, 2300], OE = [460, 1450, 2250], UE = [300, 1650, 2250], N_ = [280, 1500, 2500], M_ = [260, 950, 2200], SCH = [1900, 2500, 3300], S_ = [3500, 4800, 6000], CH = [1700, 2700, 3600], L_ = [340, 1250, 2700];
+const lach = (v) => { const o = [], n = 5 + v * 2; for (let k = 0; k < n; k++) { const p = k / n, h = 230 * (1 + .28 * Math.sin(k * 1.9 + v)) * (1 - p * .42) * (v === 1 ? .72 : 1), F = [A_, E_, A_][v % 3]; o.push([.055 + p * .03, h, F, .05, .8, .5 * (1 - p * .4)], [.085 + p * .05, h * 1.12, F, 1, .15, 1 - p * .45], [.03 + p * .05, h * .8, F, .2, .25, .25]); } if (v === 2) o.push([.25, 150, A_, 0, .9, .35], [.9, 95, O_, .9, .3, .5], [.3, 60, O_, .5, .2, .2]); return o; };
+
 // ---------- Rezepte ----------
 const REZEPTE = {
   schritt(v) { const n = neu(.26).length, o = new Float32Array(n), s = 20 + v * 9; dazu(o, R_(n, s, 210 + v * 14, .8, 0, .002, .028, 1.5, 'lp')); dazu(o, R_(n, s + 1, 1500 + v * 130, .9, .004, .002, .016, .5)); dazu(o, R_(n, s + 2, 3400, .8, .035, .02, .028, .16)); dazu(o, mal(ton(n, 118, 66, .02), huelle(n, 0, .001, .03)), .8); return weichEnde(normal(o, .7)); },
@@ -73,9 +90,12 @@ const REZEPTE = {
     saettigen(o, 2.6); const m = new Float32Array(n); for (const [f, q, g] of [[950, 2.2, 1], [1750, 3, .9], [2900, 3, .8], [4100, 2, .35]]) dazu(m, biquad('bp', f, q)(o), g); dazu(m, biquad('lp', 220)(o), .5); return weichEnde(normal(saettigen(m, 3.2), .98), 60);
   },
   biss() { const n = neu(1.3).length, o = new Float32Array(n), r = rng(55); dazu(o, mal(ton(n, 120, 30, .07), huelle(n, 0, .001, .2)), 1.7); for (let k = 0; k < 16; k++) { const t = Math.abs(r()) ** 1.6 * .4; dazu(o, R_(n, 200 + k, 600 + Math.abs(r()) * 2200, 2.5, t, .0003, .008 + Math.abs(r()) * .014, .5 + Math.abs(r()))); } dazu(o, R_(n, 24, 420, 1.2, .08, .03, .16, 1.1)); dazu(o, R_(n, 25, 1100, 1, .2, .06, .14, .35)); return weichEnde(normal(saettigen(o, 2.2), .97)); },
+  lachen(v) { return stimme(lach(v), 300 + v, { rau: 1, zerr: 3 }); },
+  puls() { const n = neu(.9).length, o = new Float32Array(n); for (const [t, g] of [[0, 1], [.27, .65]]) { const a = mal(ton(n, 62, 38, .05), huelle(n, 0, .012, .075)); for (let i = 0, q = t * SR | 0; i + q < n; i++) o[i + q] += a[i] * g; dazu(o, R_(n, 26, 140, .8, t, .008, .05, .8 * g, 'lp')); } return weichEnde(normal(o, .9)); },
+  schmatz(v) { const n = neu(.8).length, o = new Float32Array(n), r = rng(410 + v); for (let k = 0; k < 11; k++) { const t = Math.abs(r()) * .5, f = 300 + Math.abs(r()) * 1500, l = .02 + Math.abs(r()) * .05, a = R_(n, 420 + v * 20 + k, f, 3, t, .006, l, .5 + Math.abs(r())); dazu(o, a); dazu(o, mal(ton(n, f * .5, f * 1.3, .03), huelle(n, t, .004, l * .5)), .25); } dazu(o, R_(n, 27 + v, 500, 1, .1, .1, .12, .7)); return weichEnde(normal(saettigen(o, 1.8), .7)); },
   tropfen(v) { const n = neu(.5).length, o = mal(ton(n, 900 + v * 260, 1700 + v * 200, .03), huelle(n, 0, .002, .03)); return weichEnde(normal(o, .3)); },
 };
-const VARIANTEN = { schritt: 5, kriechen: 3, knarr: 5, knarz: 2, schelle: 3, tropfen: 3 };
+const VARIANTEN = { schritt: 5, kriechen: 3, knarr: 5, knarz: 2, schelle: 3, tropfen: 3, lachen: 3, schmatz: 3 };
 
 export class Ton {
   constructor() { this.ctx = null; this.puffer = {}; }

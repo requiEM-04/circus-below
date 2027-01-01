@@ -2,14 +2,14 @@
 
 Ego-Horrorspiel für den Browser, zuerst fürs Handy. Unter einem Zirkus liegt ein verlassener Keller, und darin steht Litze.
 
-## Stand v0.1.1
+## Stand v0.2.0
 - Neun graue Räume mit Decke und Licht, neun Türen, ein offener Durchgang, ein Kriechgang. Texturen und Möbel kommen später.
-- Gehen, rennen (Ausdauer), kriechen. Rechte Hand immer im Bild, Beine beim Blick nach unten, vier Dinge zum Aufheben.
-- Litze steht in der Hinterbühne, bewegt sich im Stand und tut alle ~20 Sekunden etwas. Wer hineinläuft, erlebt den ersten Jumpscare.
+- Gehen, rennen (Ausdauer), kriechen. Die Hand kommt nur zum Greifen ins Bild, Beine beim Blick nach unten, vier Dinge zum Einstecken (drei Taschen, Antippen legt ab).
+- Litze steht in der Hinterbühne, bewegt sich im Stand und tut alle ~20 Sekunden etwas. Wer hineinläuft, erlebt den ersten Jumpscare und danach das Nachspiel am Boden (`src/ende.js`, Blut in `src/blut.js`).
 
 ## Steuerung am Handy
 - Links ziehen: laufen. Weit nach vorn über den Ring: rennen. Rechts ziehen: umsehen.
-- Fadenkreuz auf die Tür, Hand-Knopf halten und ziehen. Zur Seite, an der die Tür hängt, geht sie auf. Wer im Weg steht, blockiert sie. Im Rennen fliegt sie auf.
+- Fadenkreuz auf die Tür: Hand-Knopf antippen öffnet oder schließt. Halten und wischen (runter = her, hoch = weg) oder dabei gehen zieht und drückt sie von Hand. Losgelassen bleibt sie an einem hängen. Im Rennen fliegt sie auf.
 - Quer halten. Mit gesperrter Drehung legt sich das Spiel von selbst quer.
 - Am Rechner zum Testen: WASD, Umschalt, C, linke Maustaste halten und ziehen, P.
 
@@ -25,7 +25,7 @@ Python 3.13 mit bpy 5.3, numpy, Pillow, scipy, scikit-image.
 
 | Was | Befehl |
 |---|---|
-| Figur, Hand, Beine, Dinge | `python werkzeug/formen.py -- assets [litze hand beine dinge]` |
+| Figur, Hand, Beine, Dinge | `python werkzeug/formen.py -- assets [litze hand beine dinge wunde]` |
 | Räume und Licht (nach jeder Änderung am Plan) | `python werkzeug/welt.py -- assets 300`, dauert etwa 14 Minuten |
 | Oberflächen für später | `python werkzeug/texturen.py assets [beton …]` |
 | Vorschau-Ordner | `python werkzeug/vorschau.py /tmp/vorschau` |

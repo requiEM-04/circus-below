@@ -1,5 +1,5 @@
 # Baut Hand, Beine, Litze und Kleinteile aus Formeln (nur Rechnen, keine fremden Modelle).
-# python werkzeug/formen.py -- assets [hand beine litze dinge]
+# python werkzeug/formen.py -- assets [hand beine litze dinge wunde]
 # Format je Datei: 4 Byte Kopflänge, Kopf (JSON: n, dreiecke, knochen), dann Ort f32x3, Normale i8x4, Farbe u8x4 (rgb linear->sRGB, a = Schatten),
 #                  Stoff u8x4 (Rauheit, Metall, Leuchten, 0), Knochen u8x4, Gewicht u8x4, Dreiecke u32
 import sys, json, math, os
@@ -99,17 +99,22 @@ def hand():
     def ein_finger(P, n):
         k = ketten[n]; r = FINGER[n][2] if n != 'daumen' else .0112; k = k[1:] if n != 'daumen' else k; s = None
         for i, (_, a, b) in enumerate(k):
-            r0, r1 = r * (1.04 - .09 * i), r * (.93 - .09 * i); c = kapsel(P, a, b, r0, r1); s = c if s is None else verb(s, c, .004)
-            if i: s = verb(s, np.linalg.norm(P - a - V(0, 0, r * .16), axis=-1) - r0 * .98, .005)   # Gelenk
-            s = verb(s, ellipse(P, (a + b) / 2 - V(0, 0, r * .30), V(r * .80, np.linalg.norm(b - a) * .40, r * .76)), .004) # Polster
+            r0, r1 = r * (1.10 - .11 * i), r * (1.00 - .11 * i); c = kapsel(P, a, b, r0, r1); s = c if s is None else verb(s, c, .005)
+            if i: s = verb(s, np.linalg.norm(P - a - V(0, 0, r * .12), axis=-1) - r0 * .97, .008)   # Gelenk
+            s = verb(s, ellipse(P, (a + b) / 2 - V(0, 0, r * .34), V(r * .82, np.linalg.norm(b - a) * .46, r * .74)), .007) # Polster
         a, b = k[-1][1:]; d = norm(b - a); m = b - d * r * .35 + V(0, 0, r * .72); u = norm(np.cross(d, V(0, 0, 1))); q = P - m
-        nagel = np.maximum(np.maximum(np.abs(q @ u) - r * .60, np.abs(q @ d) - r * .82), np.abs(q[..., 2] + (q @ u) ** 2 * 32) - .0010); return s, nagel
+        lx, ly = q @ u, q @ d; hz = q[..., 2] + lx ** 2 * 45 + np.clip(ly, 0, 1) ** 2 * 42 - r * .07
+        rand_ = (np.abs(lx / (r * .66)) ** 3.2 + np.abs(ly / (r * .80)) ** 3.2) ** (1 / 3.2) - 1; nagel = np.maximum(rand_ * r * .66, np.abs(hz) - .0013)
+        # Nagelbett leicht eingesenkt, Platte liegt gewölbt darin, Falz rundum
+        s = s + .0007 * np.exp(-(rand_ / .09) ** 2) * (q[..., 2] > -.002) * (np.linalg.norm(q, axis=-1) < r * 1.9); s = np.minimum(s, np.maximum(rand_ * r * .66, np.abs(hz - .0002) - .0007)); return s, nagel
     knoechel = [o for o, *_ in FINGER.values()]
     def rumpf(P):
         s = None
         for i, (n, (o, *_)) in enumerate(FINGER.items()): c = kapsel(P, V(o[0] * .50, .004, -.002), o - V(0, .002, .003), .0135, .0118 if i < 3 else .0108); s = c if s is None else verb(s, c, .012)
         s = verb(s, ellipse(P, V(-.021, .036, -.012), V(.019, .030, .0145)), .014); s = verb(s, ellipse(P, V(.024, .036, -.011), V(.014, .034, .012)), .012)
         for o in knoechel: s = verb(s, np.linalg.norm(P - o - V(0, -.002, .0045), axis=-1) - .0072, .008); s = verb(s, kapsel(P, V(o[0] * .3, .02, .0085), o + V(0, -.012, .0082), .0016, .0022), .008)
+        for ad in ([V(-.016, .004, .0125), V(-.012, .030, .0150), V(-.018, .058, .0140), V(-.019, .084, .0115)], [V(-.012, .030, .0150), V(.000, .050, .0155), V(.002, .078, .0135)], [V(.016, .000, .0115), V(.014, .026, .0140), V(.022, .052, .0125), V(.022, .080, .0100)], [V(.014, .026, .0140), V(.004, .040, .0150)]):
+            for a_, b_ in zip(ad[:-1], ad[1:]): s = verb(s, kapsel(P, a_ - V(0, 0, .0022), b_ - V(0, 0, .0022), .0013), .0055)
         q = P * V(1, 1, 1.32); return verb(s, kapsel(q, V(0, -.10, -.001), V(0, .006, -.001), .0275, .0265), .016)
     def haut(P):
         s = rumpf(P)
@@ -119,10 +124,14 @@ def hand():
         for n, k in ketten.items():
             for i, (_, a, b) in enumerate(k):
                 if i == 0: continue
-                d = norm(b - a); t = (P - a) @ d; nah = np.exp(-(np.linalg.norm(P - a, axis=-1) / .011) ** 2); falten = falten + nah * np.exp(-((np.mod(t + .0045, .003) - .0015) / .0005) ** 2) * (np.abs(t) < .0045) * .00045
-        for y0, k in ((.062, .15), (.049, -.25)): falten = falten + np.exp(-((P[..., 1] - y0 - P[..., 0] * k) / .0009) ** 2) * (P[..., 2] < -.004) * (np.abs(P[..., 0]) < .032) * .0004
+                d = norm(b - a); t = (P - a) @ d; nah = np.exp(-(np.linalg.norm(P - a, axis=-1) / .012) ** 4); ob_ = glatt(P[..., 2] - a[2], -.001, .004); welle = t + .0009 * np.sin(P[..., 0] * 700 + i); falten = falten + nah * (ob_ * np.exp(-((np.mod(welle + .006, .0024) - .0012) / .00045) ** 2) * np.exp(-(t / .0042) ** 2) * .0007 + (1 - ob_) * (np.exp(-(welle / .0006) ** 2) + .6 * np.exp(-((welle - .0024) / .0005) ** 2)) * .0008)
+        inn = glatt(-P[..., 2], .003, .008); x = P[..., 0]; y = P[..., 1]
+        for y0, k, kr, x0, x1 in ((.070, .22, 5., -.020, .036), (.056, -.02, 5., -.032, .024)): falten = falten + np.exp(-((y - y0 - x * k - kr * x * x) / .0015) ** 2) * inn * glatt(x, x0, x0 + .014) * (1 - glatt(x, x1 - .016, x1)) * .0006
+        falten = falten + np.exp(-((np.hypot(x + .034, (y - .030) * .8) - .030) / .0015) ** 2) * inn * glatt(x, -.024, -.012) * glatt(y, .004, .02) * (1 - glatt(y, .045, .06)) * .0006
+        for y0 in (-.004, -.0085): falten = falten + np.exp(-((y - y0 - 3 * x * x) / .0011) ** 2) * inn * .0003
+        falten = falten - .00022 * rausch3(P, 330, 12) * glatt(P[..., 2], 0, .006) * .5
         return s + falten
-    v, f = flaeche(haut, (-.095, -.09, -.05), (.06, .205, .035), .0011, 9500); n = steigung(haut, v); F = Form(g)
+    v, f = flaeche(haut, (-.095, -.09, -.05), (.06, .205, .035), .0008, 26000); n = steigung(haut, v); F = Form(g)
     nagel = np.min([ein_finger(v, k)[1] for k in ketten], 0)
     c = np.tile(V(.47, .245, .155), (len(v), 1)); innen = glatt(-n[:, 2], .1, .8); c = c * (1 - innen[:, None]) + V(.56, .29, .20) * innen[:, None]
     rot = np.zeros(len(v))
@@ -131,7 +140,10 @@ def hand():
         rot = np.maximum(rot, .8 * np.exp(-(np.linalg.norm(v - k[-1][2], axis=1) / .012) ** 2))
     c *= 1 - rot[:, None] * V(.02, .30, .30); c *= (1 + .07 * rausch3(v, 160, 3) + .05 * rausch3(v, 420, 4))[:, None]
     schmutz = glatt(rausch3(v, 95, 8), .35, 1.1) * .4; c *= (1 - schmutz * .75)[:, None]
-    na = glatt(-nagel, -.0008, .0004); c = c * (1 - na[:, None]) + V(.60, .40, .32) * na[:, None]; saum = np.exp(-(nagel / .0008) ** 2) * (1 - na); c *= (1 - .35 * saum)[:, None]
+    na = glatt(-nagel, -.0003, .0003) * (n[:, 2] > .2); c = c * (1 - na[:, None]) + V(.56, .315, .235) * na[:, None]; saum = np.exp(-(nagel / .0007) ** 2); c *= (1 - .55 * saum)[:, None]
+    for k in ketten.values():  # heller Nagelrand, Dreck darunter
+        d_ = norm(k[-1][2] - k[-1][1]); r_ = np.linalg.norm(k[-1][2] - k[-1][1]) * 0 + (.0112 if k[0][0] == 'daumen0' else .0088); vorn = glatt((v - k[-1][2]) @ d_, r_ * .36, r_ * .44) * na * (np.linalg.norm(v - k[-1][2], axis=1) < .014); c = c * (1 - .8 * vorn[:, None]) + .8 * V(.46, .36, .26) * vorn[:, None]
+    ad = np.exp(-((rausch3(v * V(1, .35, 1), 190, 21)) / .10) ** 2) * glatt(n[:, 2], .3, .9) * (v[:, 1] < .09) * .16; c = c * (1 - ad[:, None]) + V(.25, .20, .19) * ad[:, None]
     ganz = [('arm', V(0, -.3, 0), V(0, -.005, 0)), ('hand', V(0, -.005, 0), V(0, .09, 0))]
     # nächster Finger bestimmt die Kette
     d = np.array([ein_finger(v, k)[0] if k != 'x' else 0 for k in ketten]); naechst = np.argmin(d, 0); dmin = d.min(0); wahl = np.where((dmin < .0028) & (v[:, 1] > .012), naechst, 9)
@@ -236,15 +248,49 @@ def litze():
             for j in range(4): w = j * 1.571 + np.linspace(0, 8, 26); r = .0072 * (1 - .4 * np.linspace(0, 1, 26)); v, f, n = schlauch(m[:22] + (a * np.cos(w)[:, None] + bb * np.sin(w)[:, None])[:22] * r[:22, None], .0052, 5); c, ra, me = kabelfarbe(); F.dazu(v, f, n, c, k, ra, me)
             for q in (9, 15): v, f, n = schlauch(m[q:q + 3], .0125 - (q - 9) * .0002, 7); F.dazu(v, f, n, V(.20, .13, .06), k, .38, .9)
             sp = m[21]; d = norm(m[25] - m[20]); h = kurve([sp - d * .012, sp + d * .02, sp + d * .05 + V(-.010 * x, 0, .006), sp + d * .072 + V(-.030 * x, .004, .012)], 12); v, f, n = schlauch(h, np.linspace(.0075, .0008, 12), 7); F.dazu(v, f, n, V(.30, .29, .27), k, .28, .95)
+        def gelenk(P0, achse, r_, br, kn):  # Scharnier: zwei Scheiben, Bolzen, Laschen nach oben und unten
+            for sx in (1, -1):
+                m_ = P0 + V(br * sx, 0, 0); fn = lambda P: np.minimum(np.maximum(np.linalg.norm((P - m_)[..., 1:], axis=-1) - r_, np.abs(P[..., 0] - m_[0]) - .0035), np.minimum(np.maximum(np.linalg.norm((P - m_)[..., 1:], axis=-1) - r_ * .38, np.abs(P[..., 0] - m_[0] - .004 * sx) - .006), np.minimum(kasten(P, m_ + V(-.001 * sx, r_ * 1.7, 0), (.0028, r_ * 1.3, r_ * .42), .002), kasten(P, m_ + V(-.001 * sx, -r_ * 1.7, 0), (.0028, r_ * 1.3, r_ * .42), .002)))) - .0006
+                v, f = flaeche(fn, m_ - V(.014, r_ * 3.2, r_ * 1.2), m_ + V(.014, r_ * 3.2, r_ * 1.2), .0026, 1100); n = steigung(fn, v, 9e-4); ab = glatt(rausch3(v, 120, 71) + .5 * rausch3(v, 330, 72), .0, .9); F.dazu(v, f, n, V(.20, .195, .185) * (1 - ab[:, None]) + V(.13, .060, .028) * ab[:, None], kn, .34 + .5 * ab, .92 - .75 * ab, weich=.02)
+        def band(m_, kn, r_, h_, farbe):  # Isolierband, mehrfach gewickelt
+            i0, i1 = kn; t, a, b = rahmen(m_); w = np.linspace(0, math.tau * 3.2, 90); k_ = np.linspace(i0, i1, 90); ip = lambda z_: np.stack([np.interp(k_, np.arange(len(m_)), z_[:, q]) for q in range(3)], 1); mm, aa, bb = ip(m_), ip(a), ip(b); ri = aa * np.cos(w)[:, None] + bb * np.sin(w)[:, None]; tt = norm(ip(t)); v0 = mm + ri * (r_ + .0016 * np.sin(w * 2.3))[:, None]; v = np.concatenate([v0 - tt * h_, v0 + tt * h_]); n = np.concatenate([ri, ri]); f = []
+            for i in range(89): f += [(i, i + 1, i + 91), (i, i + 91, i + 90)]
+            e_ = v[np.array(f)]; f = np.array(f); f = f if (np.cross(e_[0, 1] - e_[0, 0], e_[0, 2] - e_[0, 0]) @ n[0]) > 0 else f[:, ::-1]; return v, f, n, farbe * (1 + .2 * rausch3(v, 120, 4))[:, None]
+        gelenk(E + V(0, 0, .004), 0, .021, .038, ka)
+        for i0, r_ in ((8, .046), (35, .038)): v, f, n, c = band(kurve([A, (A + E) / 2 + V(.012 * x, 0, -.012), E, (E + H) / 2 + V(.008 * x, 0, .006), H], 48), (i0, i0 + 2), r_, .011, V(.020, .020, .023)); F.dazu(v, f, n, c, ka, .38)
         B, K, A = O['bein' + s], O['wade' + s], O['fuss' + s]; kb = [('bein' + s, B, K), ('wade' + s, K, A), ('fuss' + s, A, A + V(.02 * x, -.04, .16))]
-        buendel([B + V(-.02 * x, .05, 0), B, (B + K) / 2 + V(.010 * x, 0, .012), K, (K + A) / 2 + V(0, 0, -.022), A], kb, 18, lambda s: .056 - .020 * glatt(s, .15, .95) + .010 * np.exp(-((s - .5) / .05) ** 2) + .010 * np.exp(-((s - .72) / .08) ** 2), dreh=9, schritte=46)
-        schlaufe(B * .7 + K * .3, K * .8 + A * .2, V(.05 * x, 0, .035), kb, 4, .02); ende(K + V(.02 * x, -.05, -.03), V(x * .6, -.4, -.8), .24, kb, 3); ende(A + V(0, .12, -.03), V(x * .3, -.2, -1), .15, kb, 2)
+        buendel([B + V(-.02 * x, .05, 0), B, (B + K) / 2 + V(.010 * x, 0, .012), K, (K + A) / 2 + V(0, 0, -.022), A], kb, 18, lambda s, eng=.010 * (s == 'R'): .056 - .020 * glatt(s, .15, .95) - eng * glatt(s, .74, .88) + .010 * np.exp(-((s - .5) / .05) ** 2) + .010 * np.exp(-((s - .72) / .08) ** 2), dreh=9, schritte=46)
+        gelenk(K + V(0, 0, .002), 0, .027, .050, kb)
+        for i0, r_ in ((7, .058), (34, .050)): v, f, n, c = band(kurve([B, (B + K) / 2 + V(.010 * x, 0, .012), K, (K + A) / 2 + V(0, 0, -.022), A], 46), (i0, i0 + 2), r_, .013, V(.020, .020, .023) if i0 < 20 else V(.16, .15, .13)); F.dazu(v, f, n, c, kb, .42)
+        schlaufe(B * .7 + K * .3, K * .8 + A * .2, V(.05 * x, 0, .035), kb, 4, .02); ende(K + V(.02 * x, -.05, -.03), V(x * .6, -.4, -.8), .24, kb, 3); ende(A + V(0, .17, -.05), V(x * .3, -.1, -1), .15, kb, 2)
         if s == 'R':  # ein Fuß steckt noch im alten Blechschuh
+            A0 = V(A[0] - .004, 0, 0)
+            def laib(q):  # Leisten: Ferse, Spann, runde flache Kappe
+                d = verb(kapsel(q, V(0, .060, -.040), V(0, .052, .07), .046, .043), ellipse(q, V(-.006, .052, .185), V(.066, .047, .098)), .05); return verb(d, kapsel(q, V(0, .105, -.010), V(0, .062, .125), .037, .034), .045)
+            def umriss(q): return laib(np.stack([q[..., 0], q[..., 1] * 0 + .046, q[..., 2]], -1))
             def schuh(P):
-                q = P - V(A[0] - .012, 0, 0); z = q[..., 2]; d = verb(kapsel(q, V(0, .050, -.045), V(0, .046, .10), .048, .042), ellipse(q, V(0, .066, .215), V(.078, .066, .088)), .07); d = verb(d, kapsel(q, V(0, .06, -.025), V(0, .15, -.03), .050, .053), .04); so = np.maximum(d - .008, np.abs(q[..., 1] - .012) - .011)
-                loch = np.maximum(np.linalg.norm(q[..., [0, 2]] - V(0, -.03), axis=-1) - .043, .10 - q[..., 1]); delle = .010 * np.exp(-(np.linalg.norm(q - V(.05, .10, .19), axis=-1) / .035) ** 2); return np.maximum(np.minimum(np.maximum(d + delle, .012 - q[..., 1]), so), -loch)
-            v, f = flaeche(schuh, V(A[0] - .11, -.004, -.12), V(A[0] + .09, .215, .32), .0048, 3600); n = steigung(schuh, v, 1.5e-3); c = np.where((v[:, 1] < .026)[:, None], V(.045, .03, .02), V(.22, .018, .014)); c = np.where(((np.abs(v[:, 2] - .10) < .014) & (v[:, 1] > .026))[:, None], V(.50, .40, .25), c)
-            ab = glatt(rausch3(v, 55, 21) + .4 * rausch3(v, 170, 22), .75, .95); c = c * (1 - ab[:, None]) + V(.10, .055, .032) * ab[:, None]; F.dazu(v, f, n, c * (1 + .12 * rausch3(v, 30, 5))[:, None], 'fussR', .34 + ab * .45, ab * .35)
+                q = P - A0; x_, y, z = q[..., 0], q[..., 1], q[..., 2]; w = np.arctan2(x_, z + .028)
+                d = verb(laib(q), kapsel(q, V(0, .090, -.028), V(0, .150, -.030), .0585, .0600), .025)
+                spann = np.exp(-((z - .085) / .045) ** 2) * (y > .055); d = d - .0022 * np.sin((z + y * .7) * 190 + 2.5 * np.sin(x_ * 45)) * spann - .0012 * rausch3(P, 62, 2)
+                d = d + .0026 * np.exp(-((z - .135 - 3.5 * x_ ** 2) / .0022) ** 2) - .0014 * (z > .135 + 3.5 * x_ ** 2)     # Kappe aufgesetzt, Naht
+                d = d + .0022 * np.exp(-((z + .012 + .35 * (y - .06)) / .0022) ** 2) * (y < .115) + .006 * np.exp(-(np.linalg.norm(q - V(.035, .088, .215), axis=-1) / .022) ** 2)
+                u = umriss(q); d = np.maximum(d, .024 - y); d = np.maximum(d, y - .158 - .006 * np.sin(w * 3 + 1))
+                innen = np.maximum(np.hypot(x_, z + .030) - .0535, .085 - y); schlitz = np.maximum(np.maximum(np.abs(x_) - .008 - .06 * np.clip(y - .09, 0, 1), .078 - y), np.maximum(-z, z - .048)); d = np.maximum(d, -innen); zunge = np.maximum(np.maximum(laib(q - V(0, .002, 0)), np.abs(x_) - .020), .05 - y); d = np.maximum(d, -np.maximum(schlitz, -(laib(q) + .010)))
+                maul = np.exp(-((z - .262) / .045) ** 2) * .010 * glatt(z, .18, .24)        # die Sohle löst sich vorn
+                rahmen_ = np.maximum(u - .0075, np.abs(y - .0235) - .0035); sohle = np.maximum(u - .0065, np.abs(y + maul - .0125) - .0075); absatz = np.maximum(np.maximum(u - .0055, z - .010), np.abs(y - .011) - .0110)
+                return np.minimum(np.minimum(d, rahmen_ - .0006), np.minimum(sohle - .0006 + .0 * y, absatz))
+            v, f = flaeche(schuh, V(A[0] - .09, -.008, -.110), V(A[0] + .08, .172, .302), .0026, 14000); n = steigung(schuh, v, 9e-4); q = v - A0; x_, y, z = q.T; kap = (z > .135 + 3.5 * x_ ** 2) & (y > .0275); fer = (z < -.012 - .35 * (y - .06)) & (y > .0275) & (y < .112)
+            hohl = (np.hypot(x_, z + .030) < .0545) & (y > .08) & (y < .157); c = np.where((kap | fer)[:, None], V(.36, .31, .215), V(.150, .014, .012)); c = np.where((y < .0275)[:, None], V(.060, .034, .018), c); c = np.where((y < .0195)[:, None], V(.018, .014, .011), c); c[hohl] = V(.02, .012, .01)
+            naht = np.exp(-((z - .129 - 3.5 * x_ ** 2) / .0011) ** 2) * (y > .03) * (np.sin(x_ * 1500 + y * 1500) > 0); c = c * (1 - .7 * naht[:, None]) + V(.30, .26, .18) * .7 * naht[:, None]
+            kratz = glatt(rausch3(v * V(1, 1, .35), 150, 21) + .5 * rausch3(v, 420, 22) + .9 * glatt(z, .20, .28) + .5 * (y < .05), .95, 1.35) * (y > .0275); c = c * (1 - .75 * kratz[:, None]) + V(.17, .115, .07) * .75 * kratz[:, None]; c *= (1 - .55 * glatt(.055 - y, 0, .035) * (y > .0275))[:, None]; fleck = glatt(rausch3(v, 34, 61) + .4 * rausch3(v, 120, 62), .35, .6); c = c * (1 - .8 * fleck[:, None]) + V(.045, .006, .004) * .8 * fleck[:, None]
+            F.dazu(v, f, n, c * (1 + .14 * rausch3(v, 300, 5) + .10 * rausch3(v, 40, 6))[:, None], 'fussR', np.where(y < .0275, .85, .44 + .35 * kratz - .18 * fleck), 0.)
+            def oben(x0, z0):  # Punkt auf dem Oberleder
+                h = np.linspace(.03, .17, 300); g_ = laib(np.stack([h * 0 + x0, h, h * 0 + z0], -1)); return A0 + V(x0, h[np.nonzero(g_ < 0)[0].max()] + .0022, z0)
+            for i, z0 in enumerate((.052, .069, .086, .103)):  # Senkel
+                for sx in (1, -1):
+                    p = kurve([oben(-.022 * sx, z0) - V(0, .004, 0), oben(-.012 * sx, z0 + .003), oben(0, z0 + .008) + V(0, .0015 * (sx > 0), 0), oben(.012 * sx, z0 + .013), oben(.022 * sx, z0 + .016) - V(0, .004, 0)], 12); v, f, n = schlauch(p, .0022, 5); F.dazu(v, f, n, V(.17, .145, .10), 'fussR', .95)
+            for sx in (1, -1): o_ = oben(.016 * sx, .046); p = kurve([oben(0, .050), o_ + V(.006 * sx, .010, -.002), oben(.034 * sx, .052) + V(0, .004, 0), A0 + V(.052 * sx, .050, .060), A0 + V(.064 * sx, .012, .085 + .02 * sx), A0 + V(.085 * sx, .0035, .11 + .02 * sx)], 22); v, f, n = schlauch(p, .0020, 5); F.dazu(v, f, n, V(.17, .145, .10), 'fussR', .95)
+            for i in range(5): x0 = -.030 + i * .014; p = kurve([A0 + V(x0 * .8, .030, .215), A0 + V(x0, .024, .268), A0 + V(x0 * 1.15, .016, .298 + .008 * (i % 2)), A0 + V(x0 * 1.25, .008, .318 + .010 * (i % 3))], 10); v, f, n = schlauch(p, .0042, 5); c, ra, me = kabelfarbe(); F.dazu(v, f, n, c, 'fussR', ra, me)
         else:
             for i in range(11): w = (i - 5) * .19; l = .15 + .07 * R.rand() - abs(w) * .03; d = V(math.sin(w), 0, math.cos(w)); d = d if i % 4 else -d * .55; p = kurve([A + V(0, .10, 0) + R.randn(3) * .010, A + V(0, .02, .0) + d * .035 + V(0, 0, .01), V(A[0], .024 + .010 * R.rand(), A[2]) + d * l * .6, V(A[0], .011, A[2]) + d * l + R.randn(3) * V(.01, 0, .01)], 16); v, f, n = schlauch(p, .0085 + .004 * R.rand(), 6); c, ra, me = kabelfarbe(); F.dazu(v, f, n, c, 'fussL', ra, me)
     # Hals und Schädel aus Kabeln
@@ -347,5 +393,30 @@ def dinge():
     def griff(P): s = kasten(P, V(0, -.03, .003), (.021, .105, .0035), .003); s = np.minimum(s, np.maximum(np.hypot(P[..., 0], P[..., 1]) - .014, np.abs(P[..., 2] - .012) - .010)); h = verb(kapsel(P, V(0, 0, .01), V(0, 0, .052), .0085), kapsel(P, V(0, 0, .052), V(-.108, -.004, .050), .0098, .0088), .010); loch = np.minimum(np.hypot(P[..., 0], P[..., 1] + .085) - .006, np.maximum(np.abs(P[..., 0]) - .0032, np.abs(P[..., 1] + .097) - .012)); return np.maximum(np.minimum(s, h), -loch)
     bauen('griff', griff, (-.125, -.14, -.004), (.026, .08, .066), .0023, 2600, lambda v: V(.34, .24, .11) * (1 - .8 * rost(v, 13)[:, None]) + V(.06, .035, .02) * .8 * rost(v, 13)[:, None], lambda v: .27 + .4 * rost(v, 13), .92)
 
-for fn in (hand, beine, litze, dinge):
+# ================= Was übrig bleibt: Armstumpf und Gewebe zwischen den Zähnen =================
+def wunde():
+    def farbe(v, tief):  # Muskel in Strängen, Fettsaum, geronnene Stellen
+        fas = rausch3(v * V(1, .22, 1), 520, 31); fett = glatt(rausch3(v, 170, 32) + .5 * rausch3(v, 430, 33), .55, .85); alt = glatt(rausch3(v, 90, 34), .2, 1.); c = V(.20, .010, .008) * (1 + .45 * fas)[:, None]; c = c * (1 - .7 * fett[:, None]) + V(.42, .20, .075) * .7 * fett[:, None]; return c * (1 - .7 * alt * tief)[:, None]
+    F = Form({'ding': (None, V(0, 0, 0))})
+    def fleisch(P):  # offenes Ende bei -Y, Rand ausgefranst
+        y = P[..., 1]; w = np.arctan2(P[..., 2], P[..., 0]); q = np.hypot(P[..., 0], P[..., 2]); rand_ = -.030 + .012 * np.sin(w * 3 + 1) + .008 * np.sin(w * 7) + .005 * np.sin(w * 13 + 2)
+        d = np.maximum(q - .031 - .003 * np.sin(w * 5) - .004 * rausch3(P, 210, 2), np.maximum(y - .05, rand_ + 9 * q ** 2 - y)); d = d + .0035 * rausch3(P * V(1, .35, 1), 420, 3)
+        for a, l, k in ((.3, .035, .006), (1.9, .055, .0045), (3.2, .028, .007), (4.4, .065, .004), (5.3, .04, .0055)): d = verb(d, kapsel(P, V(math.cos(a) * .020, -.015, math.sin(a) * .020), V(math.cos(a) * .029, -.03 - l, math.sin(a) * .027 - .006), k, k * .45), .010)
+        return d
+    v, f = flaeche(fleisch, (-.055, -.11, -.055), (.055, .055, .055), .0013, 9000); F.dazu(v, f, steigung(fleisch, v), farbe(v, 1), 'ding', .17)
+    for x, l, r_ in ((-.009, .055, .0085), (.012, .040, .0065)):  # Elle und Speiche, gesplittert
+        knochen = lambda P: np.maximum(np.maximum(np.hypot(P[..., 0] - x, P[..., 2]) - r_ - .0006 * rausch3(P, 300, 5), -l - .009 * np.sin(P[..., 0] * 420 + P[..., 2] * 260) - y_(P)), np.maximum(y_(P), -(np.hypot(P[..., 0] - x, P[..., 2]) - r_ * .5) - 9 * (y_(P) > -l + .012))); y_ = lambda P: P[..., 1]
+        v, f = flaeche(knochen, (-.03, -.08, -.02), (.03, .004, .02), .0009, 2500); c = V(.56, .46, .32) * (1 + .1 * rausch3(v, 200, 6))[:, None]; b = glatt(rausch3(v, 130, 7) + (v[:, 1] + .03) * 60, -.2, .9); F.dazu(v, f, steigung(knochen, v), c * (1 - .85 * b[:, None]) + V(.17, .008, .006) * .85 * b[:, None], 'ding', .26)
+    F.schreiben('stumpf', .02, .7)
+    # Gewebe, das aus dem Maul hängt: Ursprung = Zahnreihe, hängt nach -Y
+    F = Form({'ding': (None, V(0, 0, 0)), 'ende': ('ding', V(0, -.05, .01))})
+    def haut_(P):
+        d = np.inf
+        for i, (x, l, k) in enumerate(((-.034, .085, .0085), (-.012, .125, .0100), (.014, .060, .0120), (.036, .100, .0070))):
+            m = [V(x, .012, -.012), V(x * 1.1, -.004, .012), V(x + .006 * math.sin(i * 2), -l * .5, .020), V(x + .010 * math.cos(i * 3), -l, .014)]
+            for a, b, r0, r1 in zip(m[:-1], m[1:], (k * 1.1, k, k * .7), (k, k * .7, k * .95)): d = verb(d, kapsel(P * V(1, 1, 1.5), a * V(1, 1, 1.5), b * V(1, 1, 1.5), r0, r1), .008) if not np.isscalar(d) else kapsel(P, a, b, r0, r1)
+        return d + .0028 * rausch3(P * V(1, .4, 1), 330, 8)
+    v, f = flaeche(haut_, (-.07, -.16, -.04), (.07, .035, .05), .0013, 8000); n = steigung(haut_, v); c = farbe(v, .8); bl = glatt(rausch3(v, 60, 9), .5, .8) * (n[:, 2] > .2); c = c * (1 - .6 * bl[:, None]) + V(.45, .235, .15) * .6 * bl[:, None]; F.dazu(v, f, n, c, [('ding', V(0, .02, 0), V(0, -.05, .01)), ('ende', V(0, -.05, .01), V(0, -.13, .015))], .16, weich=.5); F.schreiben('gewebe', .02, .7)
+
+for fn in (hand, beine, litze, dinge, wunde):
     if not NUR or fn.__name__ in NUR: fn()
