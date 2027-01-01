@@ -1,5 +1,5 @@
 // Töne: alles per Code erzeugt, keine Dateien. Raumhall, Richtung, Begrenzer.
-import { E } from './einstellungen.js?v=0.1.0';
+import { E } from './einstellungen.js?v=0.1.1';
 
 const SR = 44100;
 
@@ -80,11 +80,14 @@ const VARIANTEN = { schritt: 5, kriechen: 3, knarr: 5, knarz: 2, schelle: 3, tro
 export class Ton {
   constructor() { this.ctx = null; this.puffer = {}; }
   /** Muss in einer Berührung laufen, sonst bleibt das iPhone stumm */
-  starten() {
+  starten() { if (this.kaputt) return; try { this.aufbauen(); } catch (e) { this.aus(e); } }
+  /** Ohne Ton weiterspielen: ein Tonfehler darf nie das Spiel anhalten */
+  aus(e) { console.warn('Ton aus:', e); this.kaputt = true; const c = this.ctx; this.ctx = null; if (c && c.close) c.close().catch(() => {}); }
+  aufbauen() {
     if (!this.ctx) {
       const K = window.AudioContext || window.webkitAudioContext; if (!K) return; try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) { /* ältere Geräte */ }
       const c = this.ctx = new K(); this.haupt = c.createGain(); const b = c.createDynamicsCompressor(); b.threshold.value = -8; b.ratio.value = 12; b.attack.value = .002; b.release.value = .16; this.haupt.connect(b); b.connect(c.destination);
-      const n = 2.4 * SR | 0, h = c.createBuffer(2, n, SR); for (let k = 0; k < 2; k++) { const x = biquad('lp', 2600)(rauschen(n, 300 + k)); for (let i = 0; i < n; i++) x[i] *= Math.exp(-i / SR / .5) * .5 + Math.exp(-i / SR / .06); h.copyToChannel(x, k); } this.hall = c.createConvolver(); this.hall.buffer = h; const g = c.createGain(); g.gain.value = .30; this.hall.connect(g); g.connect(this.haupt); this.laut();
+      const hr = c.sampleRate, n = 2.4 * hr | 0, h = c.createBuffer(2, n, hr); /* Hall braucht die Rate des Geräts (iPhone: 48000), sonst wirft der Faltungsknoten */ for (let k = 0; k < 2; k++) { const x = biquad('lp', 2600)(rauschen(n, 300 + k)); for (let i = 0; i < n; i++) x[i] *= Math.exp(-i / hr / .5) * .5 + Math.exp(-i / hr / .06); h.copyToChannel(x, k); } this.hall = c.createConvolver(); this.hall.buffer = h; const g = c.createGain(); g.gain.value = .30; this.hall.connect(g); g.connect(this.haupt); this.laut();
       // Grundton des Kellers: tiefes Brummen und Lüftung, nahtlose Schleife
       const m = 6 * SR, a = c.createBuffer(1, m, SR), d = a.getChannelData(0), r = biquad('bp', 170, .5)(rauschen(m, 400)), l = biquad('lp', 70, .7)(rauschen(m, 401)); for (let i = 0; i < m; i++) { const t = i / SR; d[i] = .10 * Math.sin(2 * Math.PI * 50 * t) + .05 * Math.sin(2 * Math.PI * 100 * t) * (1 + .5 * Math.sin(2 * Math.PI * t / 3)) + r[i] * .5 + l[i] * 1.4; } const f = SR / 2; for (let i = 0; i < f; i++) d[i] = d[i] * (i / f) + d[m - f + i] * (1 - i / f);
       const q = c.createBufferSource(); q.buffer = a; q.loop = true; q.loopEnd = 5.5; this.grund = c.createGain(); this.grund.gain.value = .16; q.connect(this.grund); this.grund.connect(this.haupt); q.start(); this.vorrat = Object.keys(REZEPTE).flatMap((k) => Array.from({ length: VARIANTEN[k] || 1 }, (_, v) => [k, v]));
@@ -94,8 +97,9 @@ export class Ton {
   laut() { if (this.haupt) this.haupt.gain.value = E.ton; }
   holen(n, v) { const k = n + v; if (!this.puffer[k]) { const d = REZEPTE[n](v), b = this.ctx.createBuffer(1, d.length, SR); b.copyToChannel(d, 0); this.puffer[k] = b; } return this.puffer[k]; }
   /** Ein Klang je Bild vorab rechnen, damit nichts ruckelt */
-  vorrechnen() { if (this.ctx && this.vorrat.length) this.holen(...this.vorrat.shift()); return this.ctx ? this.vorrat.length : 0; }
-  spielen(name, o = {}) {
+  vorrechnen() { if (!this.ctx || !this.vorrat || !this.vorrat.length) return; try { this.holen(...this.vorrat.shift()); } catch (e) { this.aus(e); } }
+  spielen(name, o) { try { this.klang(name, o); } catch (e) { this.aus(e); } }
+  klang(name, o = {}) {
     if (!this.ctx || this.ctx.state !== 'running' || !E.ton) return; const c = this.ctx, q = c.createBufferSource(), g = c.createGain(), v = VARIANTEN[name] || 1; q.buffer = this.holen(name, Math.random() * v | 0); q.playbackRate.value = (o.hoehe || 1) * (.96 + Math.random() * .08); let laut = o.laut ?? 1, z = g; q.connect(g);
     if (o.ort && this.ohr) { const dx = o.ort.x - this.ohr.x, dz = o.ort.z - this.ohr.z, d = Math.hypot(dx, dz); laut /= 1 + (d / 2.2) ** 1.5; if (c.createStereoPanner) { z = c.createStereoPanner(); z.pan.value = Math.max(-.85, Math.min(.85, (dx * Math.cos(this.ohr.gier) - dz * Math.sin(this.ohr.gier)) / Math.max(.8, d))); g.connect(z); } }
     g.gain.value = laut; z.connect(this.haupt); if (o.hall !== 0) z.connect(this.hall); q.start();

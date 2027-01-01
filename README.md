@@ -2,7 +2,7 @@
 
 Ego-Horrorspiel für den Browser, zuerst fürs Handy. Unter einem Zirkus liegt ein verlassener Keller, und darin steht Litze.
 
-## Stand v0.1.0
+## Stand v0.1.1
 - Neun graue Räume mit Decke und Licht, neun Türen, ein offener Durchgang, ein Kriechgang. Texturen und Möbel kommen später.
 - Gehen, rennen (Ausdauer), kriechen. Rechte Hand immer im Bild, Beine beim Blick nach unten, vier Dinge zum Aufheben.
 - Litze steht in der Hinterbühne, bewegt sich im Stand und tut alle ~20 Sekunden etwas. Wer hineinläuft, erlebt den ersten Jumpscare.

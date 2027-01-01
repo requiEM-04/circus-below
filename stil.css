@@ -14,7 +14,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #050506; col
 #kreuz.da { width: 16px; height: 16px; margin: -8px; background: none; border: 2px solid #fff; } #kreuz.zu { width: 8px; height: 8px; margin: -4px; background: #fff; }
 #kraft { position: absolute; left: 50%; bottom: calc(14px + var(--su)); width: 180px; height: 5px; margin-left: -90px; background: rgba(0,0,0,.55); opacity: 0; transition: opacity .4s; } #kraft.da { opacity: 1; }
 #kraft i { display: block; height: 100%; background: var(--hell); transform-origin: 0 0; } #kraft.leer i { background: var(--rot); }
-#hinweis { position: absolute; left: 50%; top: calc(16px + var(--so)); transform: translateX(-50%); max-width: 62%; padding: 7px 14px; background: rgba(5,5,6,.72); text-align: center; opacity: 0; transition: opacity .35s; } #hinweis.da { opacity: 1; }
+#hinweis { position: absolute; left: 50%; top: calc(16px + var(--so)); transform: translateX(-50%); max-width: 62%; padding: 7px 14px; background: rgba(5,5,6,.72); text-align: center; opacity: 0; transition: opacity .35s; } #hinweis.da { opacity: 1; } #hinweis.fest { border-left: 3px solid var(--rot); }
 #stick { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; } #stick.an { opacity: 1; }
 #stick::before, #stick::after { content: ""; position: absolute; transform: rotate(45deg); border: 2px solid rgba(255,255,255,.34); } #stick::before { left: -36px; top: -36px; width: 72px; height: 72px; background: rgba(0,0,0,.16); }
 #stick::after { left: -13px; top: -88px; width: 26px; height: 26px; border-width: 3px 0 0 3px; opacity: .55; } #stick.rennt::after { opacity: 1; border-color: #fff; }
