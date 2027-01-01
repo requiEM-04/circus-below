@@ -1,17 +1,17 @@
 // Circus Below: Ablauf, Welt, Greifen, Jumpscare
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { BLICK, Proben, raumStoff, glattStoff, formStoff, neueProbe } from './stoff.js?v=0.1.0';
-import { datei, formLesen, gestalt } from './form.js?v=0.1.0';
-import { Raum } from './raum.js?v=0.1.0';
-import { Tuer, TUER } from './tuer.js?v=0.1.0';
-import { Spieler } from './spieler.js?v=0.1.0';
-import { Hand, Beine } from './koerper.js?v=0.1.0';
-import { Litze } from './litze.js?v=0.1.0';
-import { waehlen } from './jumpscares.js?v=0.1.0';
-import { ein, eingabeStarten, bildEnde, leeren, greifZeigen, mass } from './eingabe.js?v=0.1.0';
-import { E, speichern, wackel } from './einstellungen.js?v=0.1.0';
-import { Ton } from './ton.js?v=0.1.0';
+import { BLICK, Proben, raumStoff, glattStoff, formStoff, neueProbe } from './stoff.js?v=0.1.1';
+import { datei, formLesen, gestalt } from './form.js?v=0.1.1';
+import { Raum } from './raum.js?v=0.1.1';
+import { Tuer, TUER } from './tuer.js?v=0.1.1';
+import { Spieler } from './spieler.js?v=0.1.1';
+import { Hand, Beine } from './koerper.js?v=0.1.1';
+import { Litze } from './litze.js?v=0.1.1';
+import { waehlen } from './jumpscares.js?v=0.1.1';
+import { ein, eingabeStarten, bildEnde, leeren, greifZeigen, mass } from './eingabe.js?v=0.1.1';
+import { E, speichern, wackel } from './einstellungen.js?v=0.1.1';
+import { Ton } from './ton.js?v=0.1.1';
 
 const $ = (id) => document.getElementById(id), DEG = Math.PI / 180, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), klemm = (x, a, b) => Math.min(b, Math.max(a, x)), winkel = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const spiel = window.__cb = { zustand: 'laden', zeit: 0 }, ton = spiel.ton = new Ton();
@@ -143,8 +143,10 @@ function groesse() {
 }
 function tempoPruefen(ms) { if (ms > 100) return; if (ms > 20.5) { traege += ms; fluessig = 0; } else { traege = Math.max(0, traege - ms * 1.5); fluessig += ms; } if (traege > 900 && dpr > 1) { dpr = Math.max(1, dpr - .25); traege = 0; groesse(); } }
 
-let letzt = 0;
-function schleife(t) { requestAnimationFrame(schleife); const ms = t - letzt; letzt = t; if (spiel.zustand === 'pause' || spiel.zustand === 'laden' || spiel.halt) return; tempoPruefen(ms); bild(klemm(ms / 1000, .001, .05)); }
+let letzt = 0, gemeldet = false;
+/** Fehler sichtbar machen statt still einzufrieren: am Handy gibt es keine Konsole */
+function fehler(e) { if (gemeldet) return; gemeldet = true; console.error(e); const h = $('hinweis'); h.textContent = 'Fehler: ' + e.message + '. Bitte Screenshot schicken.'; h.classList.add('da', 'fest'); hinweisUhr = 1e9; }
+function schleife(t) { requestAnimationFrame(schleife); const ms = t - letzt; letzt = t; if (spiel.zustand === 'pause' || spiel.zustand === 'laden' || spiel.halt) return; tempoPruefen(ms); try { bild(klemm(ms / 1000, .001, .05)); } catch (e) { fehler(e); } }
 
 // ---------- Menü ----------
 const zeige = (id) => { for (const e of document.querySelectorAll('.schirm')) e.classList.toggle('aus', e.id !== id); };
