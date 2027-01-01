@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Circus Below">
 <meta name="theme-color" content="#050506">
 <title>Circus Below</title>
-<meta name="claude:search" content="Circus Below: Ego-Horrorspiel fürs Handy. Ein verlassener, grauer Keller unter einem Zirkus mit neun Räumen, Türen zum Ziehen und Aufstoßen und einer Clown-Figur aus Kabeln, die einen erschreckt.">
+<meta name="claude:search" content="Circus Below: Ego-Horrorspiel fürs Handy. Ein altes Wohnhaus mit Keller und zwei Stockwerken, eine vierfach versperrte Haustür und eine Clown-Figur aus Kabeln, die einen nach Gehör und Sicht jagt.">
 <link rel="manifest" href="app.webmanifest">
 <link rel="stylesheet" href="stil.css?v=0.2.0">
 <script type="importmap">
@@ -23,22 +23,28 @@
     <i id="kreuz"></i>
     <div id="kraft"><i></i></div>
     <div id="hinweis" role="status"></div>
+    <div id="arbeit"><i></i></div>
+    <div class="tk" id="einst" role="button" aria-label="Gegner und Einstellungen"><svg viewBox="0 0 100 100"><path d="M24 30h52v7H24zM24 47h52v7H24zM24 64h52v7H24zM34 25h9v17h-9zM58 42h9v17h-9zM40 59h9v17h-9z" fill="currentColor"/></svg></div>
     <div id="tasche"></div>
     <div id="stick"><i></i></div>
     <div class="tk" id="greif" data-art="" role="button" aria-label="Greifen"><svg viewBox="0 0 100 100"><path d="M36 76 24 54l7-4 8 9V30h7v22h3V25h7v27h3V29h7v25h3V37h7v26l-8 15z" fill="currentColor"/></svg><span id="greif-text"></span></div>
     <div class="tk" id="kriech" role="button" aria-label="Kriechen"><svg viewBox="0 0 100 100"><path d="M20 72h60v6H20zM68 38h12v12H68zM24 62l16-18h22l6 8-6 5-5-5H46l-4 6 6 4v4H24z" fill="currentColor"/></svg></div>
+    <div class="tk" id="licht" role="button" aria-label="Taschenlampe"><svg viewBox="0 0 100 100"><path d="M22 42h30l12-9v34l-12-9H22zM70 30l12-7 3 5-12 7zM72 47h14v6H72zM70 70l3-5 12 7-3 5z" fill="currentColor"/></svg></div>
     <div class="tk" id="halt" role="button" aria-label="Pause"><svg viewBox="0 0 100 100"><path d="M36 28h9v44h-9zM55 28h9v44h-9z" fill="currentColor"/></svg></div>
   </div>
   <div id="schwarz" class="weg"></div>
 
-  <div class="schirm" id="laden"><p id="ladetext">Der Keller wird aufgeschlossen</p><div class="balken"><i id="ladebalken"></i></div></div>
+  <div class="schirm" id="laden"><p id="ladetext">Das Haus wird aufgeschlossen</p><div class="balken"><i id="ladebalken"></i></div></div>
   <div class="schirm aus" id="menue">
     <h1>Circus<br>Below</h1>
-    <button class="gross" data-tu="los">Runtergehen</button>
+    <button class="gross" data-tu="los">Aufwachen</button>
     <button data-tu="optionen">Einstellungen</button>
     <p>v0.2.0 · Kopfhörer empfohlen</p>
   </div>
-  <div class="schirm aus" id="pausenmenue"><h2>Pause</h2><button class="gross" data-tu="los">Weiter</button><button data-tu="optionen">Einstellungen</button><button data-tu="menue">Zum Menü</button></div>
+  <div class="schirm aus" id="pausenmenue"><h2>Pause</h2><p id="sperren"></p><button class="gross" data-tu="los">Weiter</button><button data-tu="optionen">Einstellungen</button><button data-tu="menue">Zum Menü</button></div>
+  <div class="schirm aus" id="ende"><h2 id="ende-titel"></h2><p id="ende-text"></p><button class="gross" data-tu="los">Noch einmal</button><button data-tu="menue">Zum Menü</button></div>
+  <div class="aus" id="papier"><p>Die Nummer vom Safe im Arbeitszimmer, damit ich sie nicht wieder vergesse:</p><b id="code"></b><button data-tu="zu">Weglegen</button></div>
+  <div class="aus" id="zahlen"><div id="anzeige">····</div><div id="tasten"><button data-z="1">1</button><button data-z="2">2</button><button data-z="3">3</button><button data-z="4">4</button><button data-z="5">5</button><button data-z="6">6</button><button data-z="7">7</button><button data-z="8">8</button><button data-z="9">9</button><button data-z="weg">Lösch</button><button data-z="0">0</button></div><button data-tu="zu">Weg hier</button></div>
   <div class="schirm aus" id="optionen"><h2>Einstellungen</h2><div id="liste"></div><button data-tu="zurueck">Zurück</button></div>
 </div>
 <script type="module" src="src/main.js?v=0.2.0"></script>

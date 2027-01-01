@@ -4,7 +4,7 @@ const klemm = (x, a, b) => Math.min(b, Math.max(a, x));
 
 export class Tuer {
   constructor(d) {
-    this.id = d.id; this.breite = d.breite - .02; this.hoehe = d.hoehe; this.y = 0; const x = d.achse === 'x', m = d.angel * d.breite / 2;
+    this.id = d.id; this.breite = d.breite - .02; this.hoehe = d.hoehe; this.e = d.e || 0; const x = d.achse === 'x', m = d.angel * d.breite / 2;
     this.hx = x ? d.wand : d.mitte + m; this.hz = x ? d.mitte + m : d.wand;
     this.cx = x ? 0 : -d.angel; this.cz = x ? -d.angel : 0;              // vom Band zur Kante, geschlossen
     this.mx = x ? d.auf : 0; this.mz = x ? 0 : d.auf;                     // Richtung beim Öffnen
@@ -31,6 +31,9 @@ export class Tuer {
   /** Rennen gegen das Blatt: fliegt vom Spieler weg auf. false = steht schon am Anschlag */
   stossen(x, z, wucht) { const a = this.abstand(x, z), vz = -a.seite; if (this.winkel * vz > TUER.max - .12) return false; this.tempo = vz * TUER.stoss * wucht; this.griff = this.auto = null; if (Math.abs(this.winkel) < .02) this.winkel = vz * .021; this.ereignis = 'stoss'; return true; }
 
+  /** Schiebt das Blatt vor einem Körper her (Verfolger); true, wenn es im Weg ist */
+  druecken(x, z, r, dt) { const a = this.abstand(x, z); if (a.d >= r || a.r < .05) return false; if (Math.abs(this.winkel) > .02) { this.auto = null; this.tempo = -a.seite * Math.max(1.4, Math.min(5, (r - a.d) * 14)); } return true; }
+
   /** koerper: alle, an denen die Tür hängen bleibt ({ x, z, r }); der erste ist der Spieler und weicht beim Ziehen zurück */
   tick(dt, koerper) {
     const alle = Array.isArray(koerper) ? koerper : [koerper], s = alle[0];
@@ -51,11 +54,11 @@ export class Tuer {
       if (Math.abs(w) > TUER.max) { const hart = Math.abs(this.tempo); this.winkel = Math.sign(w) * TUER.max; this.tempo *= hand ? 0 : -.22; if (hart > 2 && !hand) this.ereignis = 'anschlag'; break; }
       // Steht jemand im Weg, bleibt die Tür an ihm hängen. Wer selbst zieht, macht dabei einen Schritt zurück
       let haengt = false;
-      for (const p of alle) { const neu = this.abstand(p.x, p.z, w); if (neu.d < p.r && neu.d < this.abstand(p.x, p.z).d - 1e-6 && !(p === s && hand && this.weichen(s, neu, w))) { haengt = true; break; } }
+      for (const p of alle) { if (p.e !== undefined && p.e !== this.e) continue; const neu = this.abstand(p.x, p.z, w); if (neu.d < p.r && neu.d < this.abstand(p.x, p.z).d - 1e-6 && !(p === s && hand && this.weichen(s, neu, w))) { haengt = true; break; } }
       if (haengt) { if (Math.abs(this.tempo) > .25 && !this.klemmt) this.ereignis = 'klemmt'; this.klemmt = .35; this.tempo *= -.12; if (g) g.ziel = this.winkel; this.auto = null; break; }
       this.winkel = w; if (alt * w < 0 && (hand || Math.abs(this.tempo) < 1.6)) { this.winkel = 0; this.tempo = 0; if (g) { g.ziel = 0; g.raste = .22; } this.auto = null; if (Math.abs(war) > .004) this.ereignis = 'zu'; break; }
     }
   }
   /** Spieler ein Stück vom Blatt wegschieben; false, wenn hinter ihm kein Platz ist */
-  weichen(s, a, w) { if (!s.raum) return false; const l = Math.hypot(a.dx, a.dz) || 1, q = s.r - a.d + .002; if (q > .06) return false; const p = { x: s.x + a.dx / l * q, z: s.z + a.dz / l * q }; s.raum.schieben(p, s.r, s.tief > .6); if (this.abstand(p.x, p.z, w).d < s.r - .004) return false; s.x = p.x; s.z = p.z; return true; }
+  weichen(s, a, w) { if (!s.raum) return false; const l = Math.hypot(a.dx, a.dz) || 1, q = s.r - a.d + .002; if (q > .06) return false; const p = { x: s.x + a.dx / l * q, z: s.z + a.dz / l * q, e: s.e }; s.raum.schieben(p, s.r, s.tief > .6); if (this.abstand(p.x, p.z, w).d < s.r - .004) return false; s.x = p.x; s.z = p.z; return true; }
 }

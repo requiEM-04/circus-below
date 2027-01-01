@@ -15,7 +15,7 @@ vec3 CustomToneMapping( vec3 color ) {
   float n = fract( sin( dot( gl_FragCoord.xy + fract( uZeit ) * 91.7, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
   return saturate( k + ( n - 0.5 ) * ( 0.007 + 0.03 * sqrt( max( g, 0.0 ) ) * ( 1.0 - g ) * 0.55 ) );
 }`);
-function look(s) { s.uniforms.uZeit = BLICK.zeit; s.uniforms.uHell = BLICK.helligkeit; s.uniforms.uRot = BLICK.rot; s.uniforms.uGroesse = BLICK.groesse; }
+export function look(s) { s.uniforms.uZeit = BLICK.zeit; s.uniforms.uHell = BLICK.helligkeit; s.uniforms.uRot = BLICK.rot; s.uniforms.uGroesse = BLICK.groesse; }
 
 export const neueProbe = () => ({ uP0: { value: new THREE.Vector3(.4, .4, .4) }, uPx: { value: new THREE.Vector3() }, uPy: { value: new THREE.Vector3(.2, .2, .2) }, uPz: { value: new THREE.Vector3() } });
 const PROBE = `vec3 wN = inverseTransformDirection( geometryNormal, viewMatrix ), wV = inverseTransformDirection( reflect( -geometryViewDir, geometryNormal ), viewMatrix );
@@ -38,7 +38,7 @@ const NASS = ` float nah = 1.0, g2 = rau( vOrt * 420.0 ), g3 = rau( vOrt * vec3(
 // frisches Blut: ums Maul herum, in Rinnen nach unten, bis auf die Halskrause
 const MAUL = ` { vec3 bm = vOrt - vec3( 0.0, 1.925, 0.13 ); float bl = rau( vOrt * vec3( 95.0, 16.0, 95.0 ) ) * 0.6 + rau( vOrt * vec3( 260.0, 60.0, 260.0 ) ) * 0.4, mitte = 1.0 - smoothstep( 0.035, 0.115, length( bm * vec3( 1.0, 0.9, 0.7 ) ) ), runter = ( 1.0 - smoothstep( 0.03, 0.16, abs( bm.x ) ) ) * smoothstep( 0.03, -0.05, bm.y ) * smoothstep( -0.85, -0.12, bm.y ) * step( -0.13, bm.z ); float b = uBlut * smoothstep( 0.50, 0.58, max( mitte * 0.95, runter * 0.62 ) * 0.62 + bl * 0.55 - 0.02 ); diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( 0.16, 0.004, 0.003 ), vec3( 0.03, 0.001, 0.001 ), smoothstep( 0.45, 0.8, bl ) ), b * 0.95 ); feinR = mix( feinR, 0.10 - vStoff.x + 0.06 * bl, b ); feinH *= 1.0 - 0.8 * b; }`;
 const FLECK = ` { float bl = rau( vOrt * 70.0 ) * 0.6 + rau( vOrt * 230.0 ) * 0.4, b = smoothstep( 0.50, 0.60, bl * 0.6 + smoothstep( 0.02, -0.24, vOrt.y ) * 0.5 + 0.10 * step( vOrt.z, 0.0 ) ); diffuseColor.rgb = mix( diffuseColor.rgb * vec3( 0.86, 0.80, 0.82 ), mix( vec3( 0.16, 0.004, 0.003 ), vec3( 0.035, 0.001, 0.001 ), bl ), b * 0.94 ); feinR = mix( feinR, 0.12 - vStoff.x, b ); }`;
-const FEIN = `
+export const FEIN = `
 float zz( vec3 p ) { p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) ); p += dot( p, p.yxz + 33.33 ); return fract( ( p.x + p.y ) * p.z ); }
 float rau( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( mix( zz( i ), zz( i + vec3( 1, 0, 0 ) ), f.x ), mix( zz( i + vec3( 0, 1, 0 ) ), zz( i + vec3( 1, 1, 0 ) ), f.x ), f.y ), mix( mix( zz( i + vec3( 0, 0, 1 ) ), zz( i + vec3( 1, 0, 1 ) ), f.x ), mix( zz( i + vec3( 0, 1, 1 ) ), zz( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }
 vec3 beule( vec3 n, vec3 p, float h, float k ) { vec3 a = dFdx( p ), b = dFdy( p ), r1 = cross( b, n ), r2 = cross( n, a ); float d = dot( a, r1 ); vec3 g = sign( d ) * ( dFdx( h ) * r1 + dFdy( h ) * r2 ) * k; return normalize( abs( d ) * n - g ); }
@@ -69,13 +69,19 @@ export function raumStoff(farbe, licht, max, o = {}) {
   const m = new THREE.MeshStandardMaterial({ color: farbe, roughness: .92, lightMap: licht, lightMapIntensity: max, ...o }); m.onBeforeCompile = look; m.customProgramCacheKey = () => 'raum'; return m;
 }
 
-// Licht-Proben im Raster, 4 x RGB je Punkt (Mittel, Anteil x, y, z)
+// Licht-Proben im Raster je Stockwerk, zwei Höhen, 4 x RGB je Punkt (Mittel, Anteil x, y, z)
 export class Proben {
   constructor(werte, raster) { this.w = werte; this.r = raster; this.a = new Float32Array(12); }
   bei(x, y, z) {
-    const { min, schritt, n } = this.r, a = this.a, w = this.w; a.fill(0); const f = (v, k) => Math.min(n[k] - 1.001, Math.max(0, (v - min[k]) / schritt[k])), fx = f(x, 0), fy = f(y, 1), fz = f(z, 2), ix = fx | 0, iy = fy | 0, iz = fz | 0, tx = fx - ix, ty = fy - iy, tz = fz - iz;
-    for (let k = 0; k < 8; k++) { const X = k & 1, Y = (k >> 1) & 1, Z = k >> 2, g = (X ? tx : 1 - tx) * (Y ? ty : 1 - ty) * (Z ? tz : 1 - tz); if (!g) continue; const o = (((iz + Z) * n[1] + iy + Y) * n[0] + ix + X) * 12; for (let q = 0; q < 12; q++) a[q] += w[o + q] * g; }
+    const { min, schritt, n, hoehen, hoch } = this.r, a = this.a, w = this.w, e = Math.min(2, Math.max(0, Math.floor((y + .1) / hoch) + 1)); a.fill(0); const f = (v, k) => Math.min(n[k] - 1.001, Math.max(0, (v - min[k]) / schritt[k])), fx = f(x, 0), fz = f(z, 1), ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz, ty = Math.min(1, Math.max(0, (y - (e - 1) * hoch - hoehen[0]) / (hoehen[1] - hoehen[0])));
+    for (let k = 0; k < 8; k++) { const X = k & 1, Y = (k >> 1) & 1, Z = k >> 2, g = (X ? tx : 1 - tx) * (Y ? ty : 1 - ty) * (Z ? tz : 1 - tz); if (!g) continue; const o = (((e * 2 + Y) * n[1] + iz + Z) * n[0] + ix + X) * 12; for (let q = 0; q < 12; q++) a[q] += w[o + q] * g; }
     return a;
   }
-  setzen(p, x, y, z, weich = 1) { const a = this.bei(x, y, z); [p.uP0, p.uPx, p.uPy, p.uPz].forEach((u, k) => { const v = u.value; v.x += (a[k * 3] - v.x) * weich; v.y += (a[k * 3 + 1] - v.y) * weich; v.z += (a[k * 3 + 2] - v.z) * weich; }); }
+  setzen(p, x, y, z, weich = 1, stark = 1) { const a = this.bei(x, y, z); [p.uP0, p.uPx, p.uPy, p.uPz].forEach((u, k) => { const v = u.value; v.x += (a[k * 3] * stark - v.x) * weich; v.y += (a[k * 3 + 1] * stark - v.y) * weich; v.z += (a[k * 3 + 2] * stark - v.z) * weich; }); }
+}
+/** Holz für die Türblätter: Textur, Licht aus den Proben. farbe = Lack */
+export function tuerStoff(probe, tex, farbe) {
+  const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(...farbe).multiplyScalar(2), map: tex[0], normalMap: tex[1], roughness: 1 }); m.normalScale.setScalar(.7);
+  m.onBeforeCompile = (s) => { look(s); Object.assign(s.uniforms, probe); s.fragmentShader = 'uniform vec3 uP0, uPx, uPy, uPz;\n' + s.fragmentShader.replace('#include <roughnessmap_fragment>', 'vec3 nr = texture2D( normalMap, vNormalMapUv ).xyz; float roughnessFactor = clamp( nr.z + 0.06, 0.08, 1.0 );').replace('#include <normal_fragment_maps>', 'vec3 mapN = vec3( nr.xy * 2.0 - 1.0, 0.0 ); mapN.z = sqrt( max( 0.05, 1.0 - dot( mapN.xy, mapN.xy ) ) ); mapN.xy *= normalScale; normal = normalize( tbn * mapN );').replace('#include <lights_fragment_maps>', PROBE.replace('SCHATTEN', '1.0')); };
+  m.customProgramCacheKey = () => 'tuer'; return m;
 }

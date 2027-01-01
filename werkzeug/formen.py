@@ -2,43 +2,11 @@
 # python werkzeug/formen.py -- assets [hand beine litze dinge wunde]
 # Format je Datei: 4 Byte Kopflänge, Kopf (JSON: n, dreiecke, knochen), dann Ort f32x3, Normale i8x4, Farbe u8x4 (rgb linear->sRGB, a = Schatten),
 #                  Stoff u8x4 (Rauheit, Metall, Leuchten, 0), Knochen u8x4, Gewicht u8x4, Dreiecke u32
-import sys, json, math, os
+import sys, json, math, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np, bpy
 from scipy.spatial import cKDTree
-from skimage.measure import marching_cubes
 AUS = sys.argv[sys.argv.index('--') + 1]; NUR = sys.argv[sys.argv.index('--') + 2:]; R = np.random.RandomState(5)
-V = lambda *a: np.array(a, float)
-def norm(a): return a / (np.linalg.norm(a, axis=-1, keepdims=True) + 1e-12)
-def glatt(a, lo, hi): t = np.clip((a - lo) / (hi - lo), 0, 1); return t * t * (3 - 2 * t)
-
-# ---------- Abstandsfunktionen ----------
-def kapsel(p, a, b, ra, rb=None):
-    rb = ra if rb is None else rb; ab = b - a; t = np.clip(((p - a) @ ab) / (ab @ ab), 0, 1); return np.linalg.norm(p - a - t[..., None] * ab, axis=-1) - (ra + (rb - ra) * t)
-def ellipse(p, m, r): q = (p - m) / r; k0 = np.linalg.norm(q, axis=-1); k1 = np.linalg.norm(q / r, axis=-1); return k0 * (k0 - 1) / (k1 + 1e-9)
-def kasten(p, m, b, r=0): q = np.abs(p - m) - (np.array(b) - r); return np.linalg.norm(np.maximum(q, 0), axis=-1) + np.minimum(q.max(-1), 0) - r
-def verb(a, b, k): h = np.clip(k - np.abs(a - b), 0, None) / k; return np.minimum(a, b) - h * h * k * .25
-def rausch3(p, f, seed=0):
-    r = np.random.RandomState(seed); a = 0
-    for i in range(7): w = norm(r.randn(3)) * f * (0.6 + 0.8 * r.rand()); a = a + np.sin(p @ w + r.rand() * 6.28)
-    return a / 3.2
-def flaeche(sdf, lo, hi, d, ziel, ganz=False):
-    """Formel -> Dreiecksnetz, auf 'ziel' Dreiecke vereinfacht"""
-    lo, hi = np.array(lo, float), np.array(hi, float); n = np.ceil((hi - lo) / d).astype(int) + 1
-    ax = [lo[i] + np.arange(n[i]) * d for i in range(3)]; w = np.empty(n, np.float32)
-    for i, x in enumerate(ax[0]):
-        g = np.stack(np.meshgrid([x], ax[1], ax[2], indexing='ij'), -1)[0]; w[i] = sdf(g)
-    v, f, _, _ = marching_cubes(w, 0, spacing=(d, d, d)); v = v + lo; f = f[:, ::-1]
-    e = v[f]; vol = np.einsum('ij,ij->i', e[:, 0], np.cross(e[:, 1], e[:, 2])).sum(); f = f if vol > 0 else f[:, ::-1]
-    if ganz:  # lose Splitter weg
-        from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
-        _, l = connected_components(coo_matrix((np.ones(len(f) * 2), (np.r_[f[:, 0], f[:, 1]], np.r_[f[:, 1], f[:, 2]])), (len(v),) * 2)); f = f[l[f[:, 0]] == np.bincount(l).argmax()]; b = np.unique(f); neu = np.zeros(len(v), int); neu[b] = np.arange(len(b)); v, f = v[b], neu[f]
-    if len(f) > ziel:
-        me = bpy.data.meshes.new('x'); me.from_pydata(v.tolist(), [], f.tolist()); o = bpy.data.objects.new('x', me); bpy.context.scene.collection.objects.link(o)
-        m = o.modifiers.new('d', 'DECIMATE'); m.ratio = ziel / len(f); q = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); q.calc_loop_triangles()
-        v = np.array([x.co[:] for x in q.vertices]); f = np.array([t.vertices[:] for t in q.loop_triangles]); bpy.data.objects.remove(o)
-    return v, f
-def steigung(sdf, v, e=4e-4):
-    k = np.array([[1, -1, -1], [-1, -1, 1], [-1, 1, -1], [1, 1, 1]], float); return norm(sum(sdf(v + q * e)[..., None] * q for q in k))
+from sdf import *
 
 # ---------- Sammeln und Schreiben ----------
 class Form:
@@ -66,26 +34,6 @@ class Form:
             h.write(np.uint32(len(kopf)).tobytes() + kopf + v.astype('<f4').tobytes() + np.concatenate([n * 127, n[:, :1] * 0], 1).round().astype(np.int8).tobytes() + u8(np.concatenate([srgb, ao[:, None]], 1)).tobytes()
                     + u8(np.stack([ra, me, gl, gl * 0], 1)).tobytes() + J.astype(np.uint8).tobytes() + Wi.astype(np.uint8).tobytes() + f.astype('<u4').tobytes())
         print(name, len(v), 'Punkte', len(f), 'Dreiecke', os.path.getsize(f'{AUS}/{name}.form') // 1024, 'KB', 'von', v.min(0).round(2), 'bis', v.max(0).round(2))
-
-def kurve(pkte, n):
-    """Catmull-Rom durch die Punkte, gleichmäßig verteilt"""
-    p = np.array(pkte, float); p = np.concatenate([[2 * p[0] - p[1]], p, [2 * p[-1] - p[-2]]]); o = []
-    for i in range(1, len(p) - 2):
-        t = np.linspace(0, 1, 24, endpoint=False)[:, None]; a, b, c, d = p[i - 1:i + 3]; o.append(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t ** 2 + (3 * b - a - 3 * c + d) * t ** 3))
-    o = np.concatenate(o + [p[-2:-1]]); l = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(o, axis=0), axis=1))]); s = np.linspace(0, l[-1], n); return np.stack([np.interp(s, l, o[:, k]) for k in range(3)], 1)
-def rahmen(m):
-    t = norm(np.gradient(m, axis=0)); a = np.cross(t[0], V(0, 0, 1) if abs(t[0][2]) < .9 else V(1, 0, 0)); a /= np.linalg.norm(a); A = [a]
-    for i in range(1, len(m)): a = A[-1] - t[i] * (A[-1] @ t[i]); A.append(a / (np.linalg.norm(a) + 1e-9))
-    A = np.array(A); return t, A, np.cross(t, A)
-def schlauch(m, r, seiten=6):
-    """Rohr entlang der Mittellinie m, mit geschlossenen Enden"""
-    t, a, b = rahmen(m); r = np.broadcast_to(r, (len(m),)); w = np.arange(seiten) / seiten * math.tau
-    n = a[:, None] * np.cos(w)[None, :, None] + b[:, None] * np.sin(w)[None, :, None]; v = (m[:, None] + n * r[:, None, None]).reshape(-1, 3); f = []
-    for i in range(len(m) - 1):
-        for j in range(seiten): q, z = i * seiten + j, i * seiten + (j + 1) % seiten; f += [(q, z, z + seiten), (q, z + seiten, q + seiten)]
-    k = len(v); v = np.concatenate([v, [m[0] - t[0] * r[0] * .5, m[-1] + t[-1] * r[-1] * .5]]); L = (len(m) - 1) * seiten
-    for j in range(seiten): z = (j + 1) % seiten; f += [(k, z, j), (k + 1, L + j, L + z)]
-    return v, np.array(f), np.concatenate([n.reshape(-1, 3), [-t[0], t[-1]]])
 
 # ================= Hand: rechte Hand, Finger +Y, Handrücken +Z, Daumen -X, Handgelenk im Ursprung =================
 FINGER = {'zeige': (V(-.029, .092, .001), (.043, .026, .021), .0092, -.10), 'mittel': (V(-.008, .097, .003), (.048, .030, .022), .0095, -.015), 'ring': (V(.013, .092, .001), (.044, .028, .022), .0089, .06), 'klein': (V(.031, .081, -.003), (.034, .020, .019), .0078, .16)}
@@ -373,22 +321,75 @@ def dinge():
     ein = {'ding': (None, V(0, 0, 0))}
     def bauen(name, sdf, lo, hi, d, ziel, farbe, rauh, metall, glut=0.):
         F = Form(ein); v, f = flaeche(sdf, lo, hi, d, ziel); n = steigung(sdf, v, d * .4); k = lambda x: x(v) if callable(x) else x; F.dazu(v, f, n, k(farbe), 'ding', k(rauh), k(metall), k(glut)); F.schreiben(name, .02, .7)
-    # Aufziehschlüssel: liegt flach, Schaft entlang +Z
-    def schluessel(P):
-        d = np.inf
-        for x in (1, -1): q = P - V(.030 * x, 0, -.030); d = np.minimum(d, np.maximum(np.abs(np.hypot(q[..., 0], q[..., 2] * 1.12) - .021) - .0075, np.abs(q[..., 1]) - .0045))
-        d = verb(d, kapsel(P, V(0, 0, -.03), V(0, 0, .055), .0068), .006); d = np.minimum(d, np.maximum(np.abs(np.hypot(P[..., 0], P[..., 1]) - .0085) - .0035, np.abs(P[..., 2] - .058) - .013)); return d - .001
     rost = lambda v, a: glatt(rausch3(v, 95, a) + .4 * rausch3(v, 260, a + 1), .2, .9)
-    bauen('schluessel', schluessel, (-.07, -.016, -.065), (.07, .016, .078), .0022, 2600, lambda v: V(.42, .27, .09) * (1 - rost(v, 3)[:, None]) + V(.10, .05, .028) * rost(v, 3)[:, None], lambda v: .30 + .5 * rost(v, 3), lambda v: 1 - .6 * rost(v, 3))
     # Sicherung: Keramikkörper mit Messingkappen, liegt entlang X
     def sicherung(P): q = np.hypot(P[..., 1], P[..., 2]); return np.minimum(np.maximum(q - .0145 - .0016 * np.cos(np.clip(P[..., 0] / .03, -1, 1) * 9.4), np.abs(P[..., 0]) - .034), np.minimum(np.maximum(q - .0185, np.abs(np.abs(P[..., 0]) - .040) - .009), np.maximum(q - .009, np.abs(P[..., 0]) - .057))) - .001
     kappe = lambda v: glatt(np.abs(v[:, 0]), .0295, .0305); bauen('sicherung', sicherung, (-.062, -.024, -.024), (.062, .024, .024), .002, 1800, lambda v: (V(.50, .46, .38) * (1 - .35 * rost(v, 8)[:, None]) * np.where(np.abs(v[:, 0]) < .008, .0, 1)[:, None] + V(.36, .03, .02) * (np.abs(v[:, 0]) < .008)[:, None]) * (1 - kappe(v)[:, None]) + V(.40, .27, .10) * kappe(v)[:, None], lambda v: .32 + .3 * rost(v, 8), lambda v: kappe(v) * .95)
-    # Handlaterne: steht, Griffbügel oben
-    def laterne(P):
-        y = P[..., 1]; q = np.hypot(P[..., 0], P[..., 2]); d = np.maximum(q - .046 + .006 * glatt(y, .0, .02), np.abs(y - .013) - .013); d = np.minimum(d, np.maximum(q - .034 - .006 * np.sin(np.clip((y - .026) / .085, 0, 1) * math.pi), np.abs(y - .068) - .043)); d = np.minimum(d, np.maximum(q - .044 * glatt(.150 - y, 0, .04) - .008, np.abs(y - .130) - .020))
-        for w in range(4): a = w * 1.5708 + .785; d = np.minimum(d, kapsel(P, V(math.cos(a) * .043, .015, math.sin(a) * .043), V(math.cos(a) * .043, .118, math.sin(a) * .043), .0024))
-        b = np.hypot(P[..., 0], y - .135); return np.minimum(d, np.maximum(np.hypot(b - .052, P[..., 2]) - .0030, .128 - y)) - .0008
-    glas = lambda v: ((np.hypot(v[:, 0], v[:, 2]) < .0425) & (v[:, 1] > .028) & (v[:, 1] < .109)) * 1.; bauen('laterne', laterne, (-.062, -.003, -.062), (.062, .195, .062), .0026, 4200, lambda v: V(1, .52, .18) * glas(v)[:, None] + (1 - glas(v)[:, None]) * (V(.035, .075, .07) * (1 - rost(v, 5)[:, None]) + V(.12, .06, .032) * rost(v, 5)[:, None]), lambda v: .22 * glas(v) + (1 - glas(v)) * (.42 + .4 * rost(v, 5)), lambda v: (1 - glas(v)) * (.5 - .2 * rost(v, 5)), lambda v: glas(v) * (.45 + .5 * np.exp(-((v[:, 1] - .062) / .024) ** 2)))
+    def teile(name, gelenke, liste):
+        F = Form(gelenke)
+        for sdf, lo, hi, d, ziel, farbe, rauh, metall, kn, *gl in liste: v, f = flaeche(sdf, lo, hi, d, ziel); n = steigung(sdf, v, d * .4); k = lambda x: x(v) if callable(x) else x; F.dazu(v, f, n, k(farbe), kn, k(rauh), k(metall), k(gl[0] if gl else 0.))
+        F.schreiben(name, .03, .7)
+    misch = lambda a, b, s: lambda v: V(*a) * (1 - rost(v, s)[:, None]) + V(*b) * rost(v, s)[:, None]
+    # Schlüssel: liegen flach, Schaft entlang +Z, Reide hinten, Bart vorn
+    def schl(k, lang, bart):
+        def fn(P):
+            q = P - V(0, 0, -.030); w = np.arctan2(q[..., 0], q[..., 2]); ring = np.maximum(np.abs(np.hypot(q[..., 0], q[..., 2]) - .019 - (.0035 * np.cos(w * 3) if k else 0)) - .0045, np.abs(q[..., 1]) - .0030); d = verb(ring, kapsel(P, V(0, 0, -.012), V(0, 0, lang), .0044), .004)
+            for z in (-.004, .003): d = np.minimum(d, np.maximum(np.hypot(P[..., 0], P[..., 1]) - .0070, np.abs(P[..., 2] - z) - .0018))
+            b = np.maximum(kasten(P, V(.0125, 0, lang - .010), (.0115, .0020, .0095), .0006), -np.minimum(kasten(P, V(.020, 0, lang - .010), (.006, .01, .0016)), kasten(P, V(.011, 0, lang - .003), (.002, .01, .006)) if bart else 9)); return np.minimum(d, b) - .0005
+        return fn
+    bauen('hausschluessel', schl(1, .068, 1), (-.03, -.01, -.06), (.03, .01, .078), .00125, 3600, misch((.30, .28, .25), (.13, .06, .03), 3), lambda v: .30 + .45 * rost(v, 3), lambda v: 1 - .6 * rost(v, 3))
+    bauen('truhenschluessel', schl(0, .042, 0), (-.03, -.01, -.06), (.03, .01, .052), .00125, 2800, misch((.50, .34, .12), (.16, .09, .04), 4), lambda v: .24 + .4 * rost(v, 4), lambda v: 1 - .5 * rost(v, 4))
+    # Brecheisen: liegt entlang Z, Sechskant, hinten der Haken mit gespaltener Klaue
+    def brech(P):
+        r = .0105; k = np.maximum(np.abs(P[..., 0]), np.maximum(np.abs(P[..., 0] * .5 + (P[..., 1] - r) * .866), np.abs(P[..., 0] * .5 - (P[..., 1] - r) * .866))) - r; d = np.maximum(k, np.abs(P[..., 2] - .02) - .24); m = np.array([(0, r, .25), (0, r + .008, .285), (0, .050, .302), (0, .080, .285), (0, .094, .252)], float)
+        h = np.inf
+        for a, b in zip(m[:-1], m[1:]): h = np.minimum(h, kapsel(P, a, b, .0108, .0108))
+        kl = kasten((P - V(0, .101, .236)) @ np.array([[1, 0, 0], [0, math.cos(.45), -math.sin(.45)], [0, math.sin(.45), math.cos(.45)]]), V(0, 0, 0), (.015, .0045, .026), .002); kl = np.maximum(kl, -np.maximum(np.abs(P[..., 0]) - .0035 - .10 * np.clip(.236 - P[..., 2], 0, 1), P[..., 2] - .240)); f = kasten(P, V(0, .0085, -.245), (.014, .0062, .032), .003); return verb(np.minimum(verb(d, h, .006), f), kl, .008)
+    bauen('brecheisen', brech, (-.022, -.004, -.285), (.022, .125, .32), .0026, 4200, lambda v: (V(.20, .022, .016) * (1 - rost(v, 7)[:, None]) + V(.12, .07, .045) * rost(v, 7)[:, None]) * (np.abs(v[:, 2] - .02) < .2)[:, None] + V(.24, .22, .20) * (np.abs(v[:, 2] - .02) >= .2)[:, None], lambda v: .36 + .4 * rost(v, 7), lambda v: np.where(np.abs(v[:, 2] - .02) < .2, .15, .9))
+    # Bolzenschneider: liegt entlang Z, Griffe hinten, Backen vorn
+    def bolz(P):
+        q = P.copy(); q[..., 0] = np.abs(P[..., 0]); y = .016; d = kapsel(q, V(.052, y, -.30), V(.046, y, -.10), .0125, .0115); d = verb(d, kapsel(q, V(.046, y, -.10), V(.016, y, .05), .0088, .010), .008); ba = np.maximum(kasten(q, V(.019, y, .115), (.017, .009, .052), .006), -(q[..., 0] - .0015 - .35 * np.clip(.125 - q[..., 2], 0, .03)) * 1.); return np.minimum(np.minimum(d, ba), np.minimum(kasten(q, V(0, y, .050), (.032, .012, .016), .003), np.minimum(np.maximum(np.hypot(q[..., 0] - .020, P[..., 2] - .050) - .0075, np.abs(P[..., 1] - y) - .016), np.maximum(np.hypot(q[..., 0], P[..., 2] - .085) - .008, np.abs(P[..., 1] - y) - .015))))
+    bauen('bolzenschneider', bolz, (-.07, -.004, -.32), (.07, .036, .18), .0026, 5600, lambda v: np.where((v[:, 2] < -.13)[:, None], V(.20, .025, .018), np.where((v[:, 2] > .06)[:, None], V(.06, .06, .065), V(.17, .16, .15))) * (1 - .5 * rost(v, 9)[:, None]) + V(.10, .05, .03) * .5 * rost(v, 9)[:, None], lambda v: np.where(v[:, 2] < -.13, .72, .36) + .25 * rost(v, 9), lambda v: np.where(v[:, 2] < -.13, 0., .85))
+    zett = lambda P: np.maximum(np.maximum(np.abs(P[..., 0]) - .052 - .0015 * rausch3(P, 90, 3), np.abs(P[..., 2]) - .074 - .0015 * rausch3(P, 80, 4)), np.abs(P[..., 1] - .004 - .9 * P[..., 0] ** 2 - .006 * np.sin(P[..., 2] * 40 + P[..., 0] * 15) * np.abs(P[..., 2]) / .07) - .0011)
+    def tinte(v): z = (v[:, 2] + .045) / .022; zl = np.floor(z); t = z - zl; s = (np.abs(t - .5 - .2 * np.sin(v[:, 0] * 420 + zl * 9) * np.sin(v[:, 0] * 230 + zl * 3)) < .13) & (np.abs(v[:, 0]) < .036 - .008 * (zl % 2)) & (zl >= 0) & (zl < 4); return s
+    bauen('zettel', zett, (-.06, -.006, -.082), (.06, .018, .082), .0012, 9000, lambda v: np.where(tinte(v)[:, None], V(.03, .03, .07), V(.58, .50, .34) * (1 - .35 * rost(v, 2)[:, None])), .92, 0.)
+    # Was er hinter sich herzieht: schweres, verbogenes Wasserrohr mit Flansch. Ursprung = Griff, Spitze bei -Y 1.02
+    rohr_ = lambda P: np.minimum(verb(kapsel(P, V(0, .16, 0), V(.004, -.5, .008), .0165), kapsel(P, V(.004, -.5, .008), V(-.006, -.98, -.004), .0165), .01), np.minimum(np.maximum(np.hypot(P[..., 0] + .006, P[..., 2] + .004) - .034, np.abs(P[..., 1] + .955) - .010), np.maximum(np.hypot(P[..., 0] + .006, P[..., 2] + .004) - .023, np.abs(P[..., 1] + .985) - .035))) + .0008 * rausch3(P, 120, 5)
+    blut_ = lambda v: glatt(rausch3(v, 34, 6) + (-.55 - v[:, 1]) * 3.2, .0, .5); bauen('stange', rohr_, (-.05, -1.03, -.05), (.05, .185, .05), .0042, 3600, lambda v: misch((.20, .19, .18), (.15, .065, .03), 6)(v) * (1 - blut_(v)[:, None]) + V(.07, .004, .003) * blut_(v)[:, None], lambda v: (.42 + .4 * rost(v, 6)) * (1 - blut_(v)) + .18 * blut_(v), lambda v: .85 * (1 - blut_(v)) * (1 - .5 * rost(v, 6)))
+    # Truhe: Deckelknochen hinten oben, Vorderseite +Z
+    HO = lambda v, a=3: V(.13, .072, .040) * (1 + .22 * np.sin(v[:, 0] * 7 + 40 * v[:, 1] + 3 * rausch3(v * V(1, 9, 9), 5, a)) + .14 * rausch3(v * V(.3, 3, 3), 60, a))[:, None]; BE = lambda v: misch((.17, .155, .14), (.12, .055, .03), 11)(v); W, T = .48, .25
+    bret = lambda P, y: .0035 * np.exp(-(((y / .088) % 1 - .5) / .035) ** 2)
+    kast = lambda P: np.maximum(np.maximum(kasten(P, V(0, .20, 0), (W, .20, T), .008), -kasten(P, V(0, .24, 0), (W - .022, .22, T - .022), .004)), P[..., 1] - .392) + bret(P, P[..., 1])
+    beschl = lambda P: np.maximum(np.maximum(np.minimum(np.abs(np.abs(P[..., 0]) - .33) - .022, np.minimum(W + .005 - np.abs(P[..., 0]) - .03, 9)), kasten(P, V(0, .20, 0), (W + .004, .204, T + .004), .008)), np.maximum(-kasten(P, V(0, .24, 0), (W - .018, .26, T - .018), .004), P[..., 1] - .392))
+    dek = lambda P: np.maximum(np.maximum(np.maximum(np.hypot(P[..., 2], (P[..., 1] - .26) * 1.0) - .287, np.abs(P[..., 0]) - W), .396 - P[..., 1]), -np.maximum(np.maximum(np.hypot(P[..., 2], P[..., 1] - .26) - .262, np.abs(P[..., 0]) - W + .022), .2 - P[..., 1])) + bret(P, P[..., 2] + 5)
+    dbes = lambda P: np.maximum(np.maximum(np.maximum(np.hypot(P[..., 2], P[..., 1] - .26) - .2925, np.minimum(np.abs(np.abs(P[..., 0]) - .33) - .022, np.abs(np.abs(P[..., 0]) - W + .012) - .016)), .396 - P[..., 1]), .278 - np.hypot(P[..., 2], P[..., 1] - .26))
+    schloss = lambda P: np.maximum(np.minimum(kasten(P, V(0, .345, T + .006), (.045, .050, .008), .004), np.hypot(np.hypot(P[..., 0], P[..., 1] - .345) - .030, P[..., 2] - T - .013) - .004), -np.minimum(np.maximum(np.hypot(P[..., 0], P[..., 1] - .350) - .0065, .2 - P[..., 2]), kasten(P, V(0, .336, T + .02), (.0035, .012, .05))))
+    lasche = lambda P: kasten(P, V(0, .425, T - .005), (.022, .045, .012), .004); B = (-.50, -.01, -.31); C = (.50, .56, .31)
+    teile('truhe', {'ding': (None, V(0, 0, 0)), 'deckel': ('ding', V(0, .394, -T))}, [(kast, B, (.5, .42, .31), .0095, 7000, HO, .62, 0., 'ding'), (beschl, B, (.5, .42, .31), .0075, 5200, BE, lambda v: .4 + .4 * rost(v, 11), .85, 'ding'), (schloss, (-.06, .28, .22), (.06, .41, .29), .0026, 1500, BE, .4, .9, 'ding'), (dek, (-.5, .38, -.31), C, .0095, 5200, HO, .6, 0., 'deckel'), (dbes, (-.5, .38, -.31), C, .0075, 4200, BE, lambda v: .4 + .4 * rost(v, 11), .85, 'deckel'), (lasche, (-.04, .37, .22), (.04, .48, .28), .004, 600, BE, .4, .9, 'deckel')])
+    # Safe: Tür schlägt links auf, Zahlenrad und Griff drehen mit eigenen Knochen
+    LA = lambda v: V(.085, .105, .088) * (1 + .10 * rausch3(v, 9, 2) + .08 * rausch3(v, 60, 3))[:, None] * (1 - .8 * (rost(v * .6, 4) > .93))[:, None] + V(.13, .06, .03) * (rost(v * .6, 4) > .93)[:, None]; ME = misch((.48, .47, .45), (.2, .13, .08), 12); S = .28; Z0 = .27
+    sk = lambda P: np.maximum(kasten(P, V(0, .36, 0), (S, .34, Z0), .014), -kasten(P, V(0, .36, .10), (S - .055, .285, Z0), .006)); fach = lambda P: kasten(P, V(0, .35, -.03), (S - .05, .008, .18), .001); st = lambda P: kasten(np.abs(P * V(1, 0, 1)) + P * V(0, 1, 0), V(.2, .012, .19), (.04, .022, .04), .006)
+    tu = lambda P: np.minimum(kasten(P, V(0, .36, Z0 - .008), (S - .060, .279, .026), .006), np.maximum(kasten(P, V(0, .36, Z0 - .05), (S - .085, .25, .03), .004), 0 * P[..., 0] - 1)); sch = lambda P: np.minimum(kapsel(P, V(-S + .050, .20, Z0 + .012), V(-S + .050, .27, Z0 + .012), .011), kapsel(P, V(-S + .050, .46, Z0 + .012), V(-S + .050, .53, Z0 + .012), .011))
+    rc = V(.03, .44, Z0 + .018)
+    def rad(P): q = P - rc; r = np.hypot(q[..., 0], q[..., 1]); w = np.arctan2(q[..., 0], q[..., 1]); return np.minimum(np.maximum(r - .050 - .0015 * np.cos(w * 40), np.abs(q[..., 2] - .008) - .008), np.maximum(r - .024 - .0022 * np.cos(w * 14), np.abs(q[..., 2] - .025) - .014)) - .0008
+    gc = V(.13, .30, Z0 + .018)
+    def grf(P): q = P - gc; d = np.maximum(np.hypot(q[..., 0], q[..., 1]) - .020, np.abs(q[..., 2] - .016) - .018); return verb(d, kapsel(P, gc + V(0, 0, .030), gc + V(-.085, 0, .034), .0095, .0105), .008)
+    raf = lambda v: np.where(((np.hypot(v[:, 0] - rc[0], v[:, 1] - rc[1]) > .034) & (np.abs(((np.arctan2(v[:, 0] - rc[0], v[:, 1] - rc[1]) / math.tau * 40) % 1) - .5) > .34) & (v[:, 2] > Z0 + .03))[:, None], V(.75, .73, .66), np.where((np.hypot(v[:, 0] - rc[0], v[:, 1] - rc[1]) > .026)[:, None], V(.022, .022, .024), V(.48, .47, .45)))
+    teile('safe', {'ding': (None, V(0, 0, 0)), 'tuer': ('ding', V(-S + .050, .36, Z0 + .012)), 'rad': ('tuer', rc), 'griff': ('tuer', gc)}, [(sk, (-.30, -.002, -.29), (.30, .72, .30), .0095, 5200, LA, .5, .2, 'ding'), (fach, (-.25, .33, -.22), (.25, .37, .17), .008, 400, LA, .5, .2, 'ding'), (st, (-.25, -.014, -.24), (.25, .05, .24), .008, 900, BE, .5, .6, 'ding'), (tu, (-.24, .07, .18), (.24, .66, .30), .0075, 5200, LA, .46, .2, 'tuer'), (sch, (-.25, .18, .26), (-.21, .55, .30), .0035, 1200, ME, .4, .9, 'tuer'), (rad, (-.03, .38, .27), (.09, .50, .33), .0016, 9000, raf, .32, .5, 'rad'), (grf, (.02, .27, .27), (.16, .33, .34), .0026, 1800, ME, .25, 1., 'griff')])
+    # Sperren an der Haustür: Kette mit Vorhängeschloss, elektrischer Riegel
+    def glied(c, d, h): # ovaler Ring: Mitte c, lange Achse d, Flächennormale h
+        q = lambda P: P - c; l = np.cross(d, h); return lambda P: np.hypot(np.hypot(np.maximum(np.abs(q(P) @ d) - .010, 0), q(P) @ l) - .0115, q(P) @ h) - .0040
+    def kette(P):
+        x = np.linspace(-.47, .47, 31); m = np.stack([x, -.11 * (1 - (x / .47) ** 2), 0 * x + .004], 1); o = np.full(P.shape[:-1], 9.)
+        for i in range(31):
+            d = norm(m[min(i + 1, 30)] - m[max(i - 1, 0)]); h = V(0, 0, 1) if i % 2 else norm(np.cross(d, V(0, 0, 1))); nah = np.linalg.norm(P - m[i], axis=-1) < .05
+            if nah.any(): o[nah] = np.minimum(o[nah], glied(m[i], d, h)(P[nah]))
+        return o
+    vs = lambda P: np.minimum(np.minimum(kasten(P, V(0, -.188, .012), (.033, .029, .012), .007), np.maximum(np.hypot(np.hypot(P[..., 0], np.maximum(P[..., 1] + .142, 0)) - .021, P[..., 2] - .012) - .0052, -(P[..., 1] + .172))), np.maximum(np.hypot(P[..., 0], P[..., 1] + .190) - .009, np.abs(P[..., 2] - .025) - .003)); oe = lambda P: np.minimum(*[np.minimum(kasten(P, V(x, 0, -.012), (.026, .045, .004), .002), np.hypot(np.hypot(P[..., 0] - x, P[..., 1]) - .014, P[..., 2]) - .0045) for x in (-.49, .49)])
+    teile('kette', ein, [(kette, (-.5, -.14, -.022), (.5, .022, .03), .0027, 15000, BE, .38, .9, 'ding'), (vs, (-.045, -.225, -.006), (.045, -.11, .034), .0028, 2600, misch((.45, .32, .12), (.2, .1, .04), 4), .32, .95, 'ding'), (oe, (-.53, -.055, -.022), (.53, .055, .024), .0045, 2600, BE, .42, .9, 'ding')])
+    rg = lambda P: np.minimum(kasten(P, V(0, 0, .028), (.085, .055, .030), .008), np.minimum(kasten(P, V(.13, 0, .022), (.022, .040, .024), .004), kapsel(P, V(-.03, .055, .03), V(-.03, .42, .012), .006))); bol = lambda P: kapsel(P, V(.06, 0, .026), V(.135, 0, .026), .013); led = lambda P: np.linalg.norm(P - V(-.055, .025, .058), axis=-1) - .0075; rs = lambda P: np.minimum(*[np.maximum(np.hypot(P[..., 0] - x, P[..., 1] - y) - .007, np.abs(P[..., 2] - .058) - .003) for x, y in ((.065, .035), (-.065, -.035))])
+    teile('riegel', {'ding': (None, V(0, 0, 0)), 'bolzen': ('ding', V(.06, 0, .026)), 'led': ('ding', V(-.055, .025, .058))}, [(rg, (-.10, -.07, -.006), (.17, .44, .07), .005, 3600, misch((.16, .17, .16), (.12, .06, .03), 5), .5, .5, 'ding'), (bol, (.03, -.02, .0), (.16, .02, .05), .003, 800, ME, .25, 1., 'bolzen'), (led, (-.07, .01, .04), (-.04, .04, .07), .0016, 400, V(.9, .04, .02), .2, 0., 'led', 1.), (rs, (-.08, -.05, .05), (.08, .05, .065), .0022, 500, ME, .35, 1., 'ding')])
+    teile('brett', ein, [(lambda P: kasten(P, V(0, 0, .011), (.60, .066 + .0, .011), .003) + .0016 * rausch3(P * V(.15, 1, 1), 60, 4), (-.62, -.08, -.004), (.62, .08, .028), .0062, 3600, lambda v: V(.20, .13, .08) * (1 + .25 * rausch3(v * V(.06, 1, 1), 130, 8) + .15 * rausch3(v * V(.2, 1, 1), 40, 9))[:, None] * (1 - .5 * glatt(rausch3(v, 7, 5), .2, 1.))[:, None], .85, 0., 'ding'), (lambda P: np.min([np.maximum(np.hypot(P[..., 0] - x, P[..., 1] - y) - .0055, np.abs(P[..., 2] - .023) - .003) for x in (-.55, .55) for y in (-.03, .03)], 0), (-.57, -.045, .017), (.57, .045, .03), .0028, 900, BE, .4, .8, 'ding')])
     # Türgriff mit Schild: Ursprung auf dem Türblatt, Drücker zeigt nach -X (zum Band), heraus nach +Z
     def griff(P): s = kasten(P, V(0, -.03, .003), (.021, .105, .0035), .003); s = np.minimum(s, np.maximum(np.hypot(P[..., 0], P[..., 1]) - .014, np.abs(P[..., 2] - .012) - .010)); h = verb(kapsel(P, V(0, 0, .01), V(0, 0, .052), .0085), kapsel(P, V(0, 0, .052), V(-.108, -.004, .050), .0098, .0088), .010); loch = np.minimum(np.hypot(P[..., 0], P[..., 1] + .085) - .006, np.maximum(np.abs(P[..., 0]) - .0032, np.abs(P[..., 1] + .097) - .012)); return np.maximum(np.minimum(s, h), -loch)
     bauen('griff', griff, (-.125, -.14, -.004), (.026, .08, .066), .0023, 2600, lambda v: V(.34, .24, .11) * (1 - .8 * rost(v, 13)[:, None]) + V(.06, .035, .02) * .8 * rost(v, 13)[:, None], lambda v: .27 + .4 * rost(v, 13), .92)
